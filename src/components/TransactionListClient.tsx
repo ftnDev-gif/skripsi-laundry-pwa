@@ -2,8 +2,12 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Search, PackageOpen, FileText, Plus, Receipt, MessageCircle, CheckCircle2, Clock } from 'lucide-react';
-import { LaundryStatus } from '@/lib/orderMapper';
+import { Search, PackageOpen, FileText, Plus, Receipt, MessageCircle, CheckCircle2, Clock, Camera, Eye } from 'lucide-react';
+import {
+  LaundryStatus,
+  formatQuantityWithUnit,
+  getServiceWorkflowType,
+} from '@/lib/orderMapper';
 import UpdateStatusButton from '@/components/UpdateStatusButton';
 import { generatePickupMessage, createWhatsAppUrl } from '@/lib/whatsappTemplate';
 
@@ -17,10 +21,14 @@ type Transaction = {
   id: string;
   invoiceNumber: string;
   weight: number;
+  unit?: string;
+  quantityLabel?: string;
   serviceType: string;
   totalPrice?: number;
   paymentStatus?: string;
   status: LaundryStatus;
+  notes?: string | null;
+  basketPhoto?: string | null;
   createdAt: Date;
   customer: Customer;
 };
@@ -34,9 +42,20 @@ export default function TransactionListClient({ transactions }: Props) {
   const [statusFilter, setStatusFilter] = useState<'Semua' | 'Proses' | 'Selesai'>('Semua');
 
   const filteredTransactions = transactions.filter((tx: Transaction) => {
-    const matchesSearch = 
-      tx.customer.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      tx.invoiceNumber.toLowerCase().includes(searchQuery.toLowerCase());
+    const q = searchQuery.trim().toLowerCase();
+    const digitsQuery = q.replace(/\D/g, '');
+    const cleanPhone = (tx.customer.phone || '').replace(/\D/g, '');
+    const normalizedPhoneMatch =
+      digitsQuery.length > 0 &&
+      (cleanPhone.includes(digitsQuery) ||
+        (digitsQuery.startsWith('0') && cleanPhone.includes(`62${digitsQuery.slice(1)}`)) ||
+        (digitsQuery.startsWith('62') && cleanPhone.includes(`0${digitsQuery.slice(2)}`)));
+
+    const matchesSearch =
+      !q ||
+      tx.customer.name.toLowerCase().includes(q) ||
+      tx.invoiceNumber.toLowerCase().includes(q) ||
+      normalizedPhoneMatch;
     
     let matchesStatus = true;
     if (statusFilter === 'Proses') {
@@ -48,7 +67,8 @@ export default function TransactionListClient({ transactions }: Props) {
     return matchesSearch && matchesStatus;
   });
 
-  const getStatusDisplay = (status: LaundryStatus, serviceType: string) => {
+  const getStatusDisplay = (status: LaundryStatus, serviceType: string, unit?: string) => {
+    const workflow = getServiceWorkflowType(serviceType, unit);
     let result = {
       icon: <FileText className="h-6 w-6 text-slate-500" />,
       bgIcon: 'bg-slate-100',
@@ -73,25 +93,32 @@ export default function TransactionListClient({ transactions }: Props) {
           bgIcon: 'bg-amber-50',
           badgeText: 'Menunggu',
           badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
-          actionText: 'Mulai Cuci'
+          actionText: workflow === 'iron_only' ? 'Mulai Setrika' : 'Mulai Cuci'
         };
-        if (serviceType.includes('Setrika Saja')) {
-          result.actionText = 'Mulai Setrika';
-        }
         break;
       case 'DICUCI':
       case 'DISETRIKA':
         result = {
           icon: <Clock className="h-6 w-6 text-indigo-600" />,
           bgIcon: 'bg-indigo-50',
-          badgeText: status === 'DICUCI' ? 'Sedang Dicuci' : 'Sedang Disetrika',
+          badgeText:
+            status === 'DICUCI'
+              ? 'Sedang Dicuci'
+              : workflow === 'fold'
+                ? 'Sedang Dilipat'
+                : workflow === 'piece_wash'
+                  ? 'Sedang Dikemas'
+                  : 'Sedang Disetrika',
           badgeClass: 'bg-indigo-50 text-indigo-700 border border-indigo-200',
-          actionText: 'Tandai Selesai'
+          actionText:
+            status === 'DICUCI'
+              ? workflow === 'fold'
+                ? 'Lanjut Lipat'
+                : workflow === 'piece_wash'
+                  ? 'Lanjut Kemas'
+                  : 'Lanjut Setrika'
+              : 'Siap Diambil'
         };
-        if (status === 'DISETRIKA' && serviceType.includes('Lipat')) {
-          result.badgeText = 'Sedang Dilipat';
-          result.actionText = 'Selesai Dilipat';
-        }
         break;
       case 'SIAP_DIAMBIL':
         result = {
@@ -126,7 +153,7 @@ export default function TransactionListClient({ transactions }: Props) {
           </div>
           <input
             type="text"
-            placeholder="Cari nama atau invoice..."
+            placeholder="Cari nama, nomor HP, atau invoice..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-colors"
@@ -176,24 +203,32 @@ export default function TransactionListClient({ transactions }: Props) {
         ) : (
           <div className="space-y-4">
             {filteredTransactions.map((tx: Transaction) => {
-              const display = getStatusDisplay(tx.status, tx.serviceType);
+              const display = getStatusDisplay(tx.status, tx.serviceType, tx.unit);
+              const qtyText = tx.quantityLabel || formatQuantityWithUnit(tx.weight, tx.unit);
               return (
                 <div key={tx.id} className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm space-y-3">
                   {/* Header Kartu */}
                   <div className="flex justify-between items-start gap-3">
                     <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                      <Link href={`/transactions/receipt?id=${tx.id}`} className="flex-none">
+                      <Link href={`/scan/${tx.invoiceNumber}`} className="flex-none">
                         <div className={`flex h-11 w-11 items-center justify-center rounded-full ${display.bgIcon} hover:opacity-80 transition-opacity`}>
                           {display.icon}
                         </div>
                       </Link>
                       <div className="min-w-0 flex-1">
-                        <Link href={`/transactions/receipt?id=${tx.id}`} className="hover:underline">
+                        <Link href={`/scan/${tx.invoiceNumber}`} className="hover:underline">
                           <h4 className="font-semibold text-slate-900 truncate">{tx.customer.name}</h4>
                         </Link>
-                        <span className="text-xs text-slate-400 font-medium block mt-0.5">
-                          {formatDateTime(tx.createdAt)}
-                        </span>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span className="text-xs text-slate-400 font-medium">
+                            {formatDateTime(tx.createdAt)}
+                          </span>
+                          {tx.basketPhoto && (
+                            <span className="inline-flex items-center text-blue-500" title="Memiliki foto keranjang">
+                              <Camera className="h-3 w-3" />
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <span className={`inline-flex items-center px-2.5 py-0.5 text-xs font-semibold rounded-full shrink-0 ${display.badgeClass}`}>
@@ -207,7 +242,7 @@ export default function TransactionListClient({ transactions }: Props) {
                       <Link href={`/transactions/receipt?id=${tx.id}`} className="text-blue-600 font-medium hover:underline">
                         {tx.invoiceNumber}
                       </Link>
-                      {' '}&bull; {tx.weight} Kg &bull; {tx.serviceType}
+                      {' '}&bull; {qtyText} &bull; {tx.serviceType}
                     </p>
                   </div>
 
@@ -239,6 +274,13 @@ export default function TransactionListClient({ transactions }: Props) {
                           <MessageCircle className="h-4 w-4" />
                         </a>
                       )}
+                      <Link 
+                        href={`/scan/${tx.invoiceNumber}`} 
+                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors flex items-center justify-center"
+                        title="Kelola Detail Pesanan"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Link>
                       <Link 
                         href={`/transactions/receipt?id=${tx.id}`} 
                         className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors flex items-center justify-center"

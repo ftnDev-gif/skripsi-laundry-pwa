@@ -3,11 +3,15 @@
 import { prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
+import { mkdir, writeFile } from 'fs/promises';
+import path from 'path';
 import { sendWhatsAppMessage } from '@/lib/fonnte';
 import { generateReceiptMessage, generatePickupMessage } from '@/lib/whatsappTemplate';
 import {
   LaundryStatus,
+  calculateSafeSubtotal,
   mapOrderToTransactionView,
+  roundWeight,
   toDbOrderStatus,
   toDbPaymentStatus,
 } from '@/lib/orderMapper';
@@ -20,13 +24,13 @@ const DEFAULT_SERVICES: Record<
     name: 'Cuci & Setrika (Komplit)',
     unit: 'kg',
     price: 6000,
-    estimatedDurationHours: 24,
+    estimatedDurationHours: 48,
   },
   cuci_lipat: {
     name: 'Cuci Lipat (Cuci Saja)',
     unit: 'kg',
     price: 4000,
-    estimatedDurationHours: 24,
+    estimatedDurationHours: 48,
   },
   setrika_saja: {
     name: 'Setrika Saja',
@@ -34,7 +38,53 @@ const DEFAULT_SERVICES: Record<
     price: 3000,
     estimatedDurationHours: 24,
   },
+  kilat_one_day: {
+    name: 'Cuci & Setrika Kilat (One Day)',
+    unit: 'kg',
+    price: 10000,
+    estimatedDurationHours: 24,
+  },
+  cuci_selimut: {
+    name: 'Cuci Selimut',
+    unit: 'pcs',
+    price: 15000,
+    estimatedDurationHours: 48,
+  },
+  cuci_bed_cover: {
+    name: 'Cuci Bed Cover',
+    unit: 'pcs',
+    price: 25000,
+    estimatedDurationHours: 72,
+  },
+  cuci_boneka: {
+    name: 'Cuci Boneka',
+    unit: 'pcs',
+    price: 15000,
+    estimatedDurationHours: 48,
+  },
 };
+
+async function ensureDefaultServicesExist() {
+  const existingServices = await prisma.service.findMany({
+    select: { name: true },
+  });
+  const existingNames = new Set(
+    existingServices.map((s: { name: string }) => s.name.toLowerCase())
+  );
+
+  for (const preset of Object.values(DEFAULT_SERVICES)) {
+    if (!existingNames.has(preset.name.toLowerCase())) {
+      await prisma.service.create({
+        data: {
+          name: preset.name,
+          unit: preset.unit,
+          price: preset.price,
+          estimatedDurationHours: preset.estimatedDurationHours,
+        },
+      });
+    }
+  }
+}
 
 async function resolveService(serviceIdentifier: string) {
   const numericId = Number(serviceIdentifier);
@@ -64,6 +114,38 @@ async function resolveService(serviceIdentifier: string) {
   });
 }
 
+const ALLOWED_IMAGE_MIME_TYPES: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
+
+const MAX_BASKET_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
+
+async function saveBasketPhoto(file: File, invoiceCode: string): Promise<string> {
+  const ext = ALLOWED_IMAGE_MIME_TYPES[file.type.toLowerCase()];
+  if (!ext) {
+    throw new Error('Format foto keranjang harus JPG, PNG, atau WEBP');
+  }
+
+  if (file.size > MAX_BASKET_PHOTO_BYTES) {
+    throw new Error('Ukuran foto keranjang terlalu besar (maksimal 5 MB)');
+  }
+
+  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'baskets');
+  await mkdir(uploadDir, { recursive: true });
+
+  const safeInvoice = invoiceCode.replace(/[^a-zA-Z0-9_-]/g, '');
+  const filename = `${safeInvoice}-${Date.now()}${ext}`;
+  const filePath = path.join(uploadDir, filename);
+
+  const arrayBuffer = await file.arrayBuffer();
+  await writeFile(filePath, Buffer.from(arrayBuffer));
+
+  return `/api/uploads/baskets/${filename}`;
+}
+
 export async function createTransaction(formData: FormData) {
   const customerId = formData.get('customerId') as string | null;
   const customerName = (formData.get('customerName') as string | null)?.trim() || '';
@@ -74,6 +156,8 @@ export async function createTransaction(formData: FormData) {
   const rawPaymentStatus = (formData.get('paymentStatus') as string) || 'LUNAS';
   const physicalNotes =
     ((formData.get('physicalNotes') || formData.get('notes')) as string | null)?.trim() || null;
+  const basketPhotoEntry = formData.get('basketPhoto');
+  const printReceipt = formData.get('printReceipt') === 'true';
 
   if (!weight || weight <= 0) {
     throw new Error('Berat tidak valid');
@@ -91,8 +175,23 @@ export async function createTransaction(formData: FormData) {
 
   // Pastikan layanan tersedia di tabel services
   const serviceRecord = await resolveService(serviceId);
+  const serviceUnit = (serviceRecord.unit || 'kg').toLowerCase();
+
+  let normalizedQuantity = 0;
+  if (serviceUnit === 'pcs') {
+    if (!Number.isInteger(weight) || weight < 1) {
+      throw new Error('Jumlah item satuan (Pcs) harus berupa bilangan bulat minimal 1');
+    }
+    normalizedQuantity = Math.round(weight);
+  } else {
+    normalizedQuantity = roundWeight(weight);
+    if (normalizedQuantity <= 0) {
+      throw new Error('Berat cucian harus lebih dari 0 kg');
+    }
+  }
+
   const unitPrice = Number(serviceRecord.price);
-  const subtotal = weight * unitPrice;
+  const subtotal = calculateSafeSubtotal(normalizedQuantity, unitPrice);
   const totalPrice = subtotal;
 
   // Generate Nomor Invoice (contoh: INV-YYYYMM-XXX)
@@ -110,6 +209,12 @@ export async function createTransaction(formData: FormData) {
   const nextNumber = (countThisMonth + 1).toString().padStart(3, '0');
   const invoiceCode = `INV-${yearMonth}-${nextNumber}`;
 
+  // Simpan foto keranjang jika diunggah (opsional)
+  let basketPhotoPath: string | null = null;
+  if (basketPhotoEntry instanceof File && basketPhotoEntry.size > 0) {
+    basketPhotoPath = await saveBasketPhoto(basketPhotoEntry, invoiceCode);
+  }
+
   const estimatedCompletionDate = new Date(
     now.getTime() + serviceRecord.estimatedDurationHours * 60 * 60 * 1000
   );
@@ -124,6 +229,7 @@ export async function createTransaction(formData: FormData) {
       paymentStatus: dbPaymentStatus,
       orderStatus: 'antre',
       qrCodePath: `/tracking/${invoiceCode}`,
+      basket_photo: basketPhotoPath,
       entryDate: now,
       estimatedCompletionDate,
       notes: physicalNotes,
@@ -146,7 +252,7 @@ export async function createTransaction(formData: FormData) {
         create: [
           {
             serviceId: serviceRecord.id,
-            quantity: weight,
+            quantity: normalizedQuantity,
             unitPrice,
             subtotal,
           },
@@ -165,7 +271,8 @@ export async function createTransaction(formData: FormData) {
 
   const mappedOrder = mapOrderToTransactionView(order);
 
-  // Kirim pesan WhatsApp & catat ke tabel notification_logs
+  // Kirim pesan WhatsApp & catat ke tabel notification_logs (tidak bergantung pada printer)
+  let waStatus: 'sent' | 'queued' | 'failed' = 'failed';
   try {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
     const trackingUrl = `${appUrl}/tracking/${order.invoiceCode}`;
@@ -174,6 +281,7 @@ export async function createTransaction(formData: FormData) {
       invoiceNumber: order.invoiceCode,
       serviceType: mappedOrder.serviceType,
       weight: mappedOrder.weight,
+      unit: mappedOrder.unit,
       totalPrice: mappedOrder.totalPrice,
       trackingUrl,
       paymentStatus: mappedOrder.paymentStatus,
@@ -181,17 +289,19 @@ export async function createTransaction(formData: FormData) {
 
     const waResult = await sendWhatsAppMessage(order.customer.phoneNumber, waMessage);
 
+    waStatus =
+      process.env.ENABLE_WHATSAPP_NOTIFICATION === 'false'
+        ? 'queued'
+        : waResult.success
+          ? 'sent'
+          : 'failed';
+
     await prisma.notificationLog.create({
       data: {
         orderId: order.id,
         recipientPhone: order.customer.phoneNumber,
         messageContent: waMessage,
-        status:
-          process.env.ENABLE_WHATSAPP_NOTIFICATION === 'false'
-            ? 'queued'
-            : waResult.success
-              ? 'sent'
-              : 'failed',
+        status: waStatus,
         gatewayResponse: JSON.stringify(waResult),
         sentAt: new Date(),
       },
@@ -200,7 +310,19 @@ export async function createTransaction(formData: FormData) {
     console.error('Terjadi kesalahan saat memproses notifikasi WhatsApp:', error);
   }
 
-  redirect(`/transactions/receipt?invoice=${order.invoiceCode}`);
+  revalidatePath('/dashboard');
+  revalidatePath('/transactions');
+  revalidatePath('/tracking');
+
+  const queryParams = new URLSearchParams({
+    invoice: order.invoiceCode,
+    wa: waStatus,
+  });
+  if (printReceipt) {
+    queryParams.set('autoprint', '1');
+  }
+
+  redirect(`/transactions/receipt?${queryParams.toString()}`);
 }
 
 export async function getCustomers() {
@@ -218,6 +340,8 @@ export async function getCustomers() {
 }
 
 export async function getServices() {
+  await ensureDefaultServicesExist();
+
   const services = await prisma.service.findMany({
     orderBy: { id: 'asc' },
   });
@@ -225,10 +349,61 @@ export async function getServices() {
   return services.map((s: any) => ({
     id: s.id,
     name: s.name,
-    unit: s.unit,
+    unit: (s.unit || 'kg').toLowerCase(),
     price: Number(s.price),
     estimatedDurationHours: s.estimatedDurationHours,
   }));
+}
+
+export async function updateCustomerInfo(
+  customerId: string | number,
+  data: { name: string; phone: string; address?: string | null }
+) {
+  const trimmedName = (data.name || '').trim();
+  const trimmedPhone = (data.phone || '').trim();
+  const trimmedAddress = (data.address || '').trim() || null;
+
+  if (!trimmedName) {
+    throw new Error('Nama pelanggan tidak boleh kosong');
+  }
+  if (!trimmedPhone) {
+    throw new Error('Nomor WhatsApp tidak boleh kosong');
+  }
+
+  const parsedCustomerId = Number(customerId);
+  const cleanedDigits = trimmedPhone.replace(/\D/g, '');
+  const formattedPhone = cleanedDigits.startsWith('62')
+    ? cleanedDigits
+    : '62' + cleanedDigits.replace(/^0+/, '');
+
+  const existingCustomer = await prisma.customer.findUnique({
+    where: { phoneNumber: formattedPhone },
+  });
+
+  if (existingCustomer && existingCustomer.id !== parsedCustomerId) {
+    throw new Error('Nomor WhatsApp ini sudah digunakan oleh pelanggan lain');
+  }
+
+  const updatedCustomer = await prisma.customer.update({
+    where: { id: parsedCustomerId },
+    data: {
+      name: trimmedName,
+      phoneNumber: formattedPhone,
+      address: trimmedAddress,
+    },
+  });
+
+  revalidatePath('/customers');
+  revalidatePath('/dashboard');
+  revalidatePath('/transactions');
+
+  return {
+    id: String(updatedCustomer.id),
+    name: updatedCustomer.name,
+    phone: updatedCustomer.phoneNumber,
+    phoneNumber: updatedCustomer.phoneNumber,
+    address: updatedCustomer.address,
+  };
 }
 
 export async function updateCustomerPhone(customerId: string | number, newPhone: string) {
@@ -329,8 +504,159 @@ export async function updateTransactionStatus(
   revalidatePath('/dashboard');
   revalidatePath('/transactions');
   revalidatePath('/reports');
+  revalidatePath('/customers');
+  revalidatePath('/tracking');
   revalidatePath('/scan/[id]', 'page');
   revalidatePath('/tracking/[id]', 'page');
 
   return mapOrderToTransactionView(order);
+}
+
+export async function markOrderAsPaid(transactionId: string | number) {
+  if (!transactionId) {
+    throw new Error('ID transaksi tidak valid');
+  }
+
+  const numericId = Number(transactionId);
+  const whereClause =
+    !Number.isNaN(numericId) && numericId > 0
+      ? { id: numericId }
+      : { invoiceCode: String(transactionId) };
+
+  const order = await prisma.order.update({
+    where: whereClause,
+    data: {
+      paymentStatus: 'paid',
+    },
+    include: {
+      customer: true,
+      orderItems: {
+        include: {
+          service: true,
+        },
+      },
+    },
+  });
+
+  revalidatePath('/reports');
+  revalidatePath('/dashboard');
+  revalidatePath('/transactions');
+  revalidatePath('/customers');
+  revalidatePath('/tracking');
+  revalidatePath('/transactions/receipt');
+  revalidatePath('/scan/[id]', 'page');
+  revalidatePath('/tracking/[id]', 'page');
+
+  return mapOrderToTransactionView(order);
+}
+
+export async function markAllCustomerKasbonPaid(customerId: string | number) {
+  const numericCustomerId = Number(customerId);
+  if (Number.isNaN(numericCustomerId) || numericCustomerId <= 0) {
+    throw new Error('ID pelanggan tidak valid');
+  }
+
+  const result = await prisma.order.updateMany({
+    where: {
+      customerId: numericCustomerId,
+      paymentStatus: {
+        not: 'paid',
+      },
+    },
+    data: {
+      paymentStatus: 'paid',
+    },
+  });
+
+  revalidatePath('/reports');
+  revalidatePath('/dashboard');
+  revalidatePath('/transactions');
+  revalidatePath('/customers');
+  revalidatePath('/tracking');
+  revalidatePath('/transactions/receipt');
+  revalidatePath('/scan/[id]', 'page');
+  revalidatePath('/tracking/[id]', 'page');
+
+  return { updatedCount: result.count };
+}
+
+function buildPhoneSearchVariants(rawQuery: string): string[] {
+  const digits = rawQuery.replace(/\D/g, '');
+  if (!digits) return [];
+
+  const variants = new Set<string>([digits]);
+  if (digits.startsWith('0')) {
+    const rest = digits.slice(1);
+    if (rest) {
+      variants.add(`62${rest}`);
+      variants.add(rest);
+    }
+  } else if (digits.startsWith('62')) {
+    const rest = digits.slice(2);
+    if (rest) {
+      variants.add(`0${rest}`);
+      variants.add(rest);
+    }
+  } else if (digits.startsWith('8')) {
+    variants.add(`62${digits}`);
+    variants.add(`0${digits}`);
+  }
+
+  return Array.from(variants);
+}
+
+export async function searchOrdersForCashier(rawQuery: string) {
+  const query = (rawQuery || '').trim();
+  if (query.length < 2) {
+    return [];
+  }
+
+  const phoneVariants = buildPhoneSearchVariants(query);
+
+  const rawOrders = await prisma.order.findMany({
+    where: {
+      OR: [
+        { invoiceCode: { contains: query, mode: 'insensitive' } },
+        { customer: { name: { contains: query, mode: 'insensitive' } } },
+        ...phoneVariants.map((variant) => ({
+          customer: {
+            phoneNumber: {
+              contains: variant,
+              mode: 'insensitive' as const,
+            },
+          },
+        })),
+      ],
+    },
+    include: {
+      customer: true,
+      orderItems: {
+        include: { service: true },
+      },
+    },
+    orderBy: { entryDate: 'desc' },
+    take: 15,
+  });
+
+  return rawOrders.map((order: Parameters<typeof mapOrderToTransactionView>[0]) => {
+    const view = mapOrderToTransactionView(order);
+    return {
+      id: view.id,
+      invoiceNumber: view.invoiceNumber,
+      serviceType: view.serviceType,
+      unit: view.unit,
+      weight: view.weight,
+      quantityLabel: view.quantityLabel,
+      totalPrice: view.totalPrice,
+      status: view.status,
+      paymentStatus: view.paymentStatus,
+      notes: view.notes,
+      basketPhoto: view.basketPhoto,
+      createdAt:
+        view.createdAt instanceof Date
+          ? view.createdAt.toISOString()
+          : String(view.createdAt),
+      customer: view.customer,
+    };
+  });
 }

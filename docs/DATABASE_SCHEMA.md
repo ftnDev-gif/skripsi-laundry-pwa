@@ -42,6 +42,7 @@ CREATE TABLE orders (
     payment_status VARCHAR(20) NOT NULL, -- unpaid / paid
     order_status VARCHAR(30) NOT NULL, -- antre/dicuci/selesai/diambil
     qr_code_path VARCHAR(255),
+    basket_photo TEXT, -- URL/path foto keranjang pakaian
     entry_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     estimated_completion_date TIMESTAMP,
     picked_up_at TIMESTAMP,

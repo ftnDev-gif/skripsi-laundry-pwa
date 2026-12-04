@@ -1,12 +1,41 @@
 'use client';
 
-import { useState, useEffect, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, Droplets, QrCode, ChevronDown, Loader2, Pencil } from 'lucide-react';
+import { useState, useEffect, useTransition, useRef } from 'react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  Loader2,
+  Pencil,
+  Camera,
+  ImagePlus,
+  Trash2,
+  Printer,
+  Send,
+  Check,
+  Search,
+  UserPlus,
+  X,
+  Clock,
+  Minus,
+  Plus,
+  MapPin,
+  Phone,
+} from 'lucide-react';
 import Link from 'next/link';
-import { createTransaction, getCustomers, updateCustomerPhone } from '@/actions/transaction';
+import {
+  createTransaction,
+  getCustomers,
+  getServices,
+  updateCustomerInfo,
+} from '@/actions/transaction';
 import HeaderBrand from '@/components/HeaderBrand';
 import FooterBrand from '@/components/FooterBrand';
+import { compressBasketImage, formatFileSize } from '@/lib/imageCompression';
+import {
+  calculateSafeSubtotal,
+  formatQuantityWithUnit,
+  formatUnitLabel,
+} from '@/lib/orderMapper';
 
 type Customer = {
   id: string;
@@ -15,86 +44,293 @@ type Customer = {
   address: string | null;
 };
 
+type ServiceOption = {
+  id: string | number;
+  name: string;
+  unit: string;
+  price: number;
+  estimatedDurationHours: number;
+};
+
+const FALLBACK_SERVICES: ServiceOption[] = [
+  { id: 'cuci_setrika', name: 'Cuci & Setrika (Komplit)', unit: 'kg', price: 6000, estimatedDurationHours: 48 },
+  { id: 'cuci_lipat', name: 'Cuci Lipat (Cuci Saja)', unit: 'kg', price: 4000, estimatedDurationHours: 48 },
+  { id: 'setrika_saja', name: 'Setrika Saja', unit: 'kg', price: 3000, estimatedDurationHours: 24 },
+  { id: 'kilat_one_day', name: 'Cuci & Setrika Kilat (One Day)', unit: 'kg', price: 10000, estimatedDurationHours: 24 },
+  { id: 'cuci_selimut', name: 'Cuci Selimut', unit: 'pcs', price: 15000, estimatedDurationHours: 48 },
+  { id: 'cuci_bed_cover', name: 'Cuci Bed Cover', unit: 'pcs', price: 25000, estimatedDurationHours: 72 },
+  { id: 'cuci_boneka', name: 'Cuci Boneka', unit: 'pcs', price: 15000, estimatedDurationHours: 48 },
+];
+
+function matchesCustomerQuery(customer: Customer, query: string): boolean {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return true;
+
+  if (customer.name.toLowerCase().includes(trimmed)) {
+    return true;
+  }
+
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return false;
+
+  const cleanPhone = (customer.phone || '').replace(/\D/g, '');
+  const variants = new Set<string>([digits]);
+  if (digits.startsWith('0')) {
+    variants.add(`62${digits.slice(1)}`);
+    variants.add(digits.slice(1));
+  } else if (digits.startsWith('62')) {
+    variants.add(`0${digits.slice(2)}`);
+    variants.add(digits.slice(2));
+  } else if (digits.startsWith('8')) {
+    variants.add(`62${digits}`);
+    variants.add(`0${digits}`);
+  }
+
+  for (const variant of variants) {
+    if (variant && cleanPhone.includes(variant)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function formatEstimationText(hours: number): string {
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  if (days >= 1 && remHours === 0) {
+    return `${days} Hari (${hours} Jam)`;
+  }
+  return `${hours} Jam`;
+}
+
 export default function NewTransactionPage() {
-  const [weight, setWeight] = useState<number | ''>('');
-  const [serviceId, setServiceId] = useState('cuci_setrika');
+  // Layanan dari database
+  const [services, setServices] = useState<ServiceOption[]>(FALLBACK_SERVICES);
+  const [serviceId, setServiceId] = useState<string>(String(FALLBACK_SERVICES[0].id));
+  const [quantity, setQuantity] = useState<string>('');
   const [paymentStatus, setPaymentStatus] = useState('lunas');
   const [physicalNotes, setPhysicalNotes] = useState('');
-  
-  // Customer Selection State
+
+  // Foto Keranjang (Opsional)
+  const [basketPhotoFile, setBasketPhotoFile] = useState<File | null>(null);
+  const [basketPhotoPreview, setBasketPhotoPreview] = useState<string | null>(null);
+  const [basketPhotoInfo, setBasketPhotoInfo] = useState<string>('');
+  const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Opsi Cetak Struk Thermal (Opsional — default tidak wajib cetak)
+  const [printReceipt, setPrintReceipt] = useState(false);
+
+  // Searchable Customer Combobox State
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('new');
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
+  const comboboxRef = useRef<HTMLDivElement | null>(null);
+
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
 
-  // Edit Phone State
-  const [isEditingPhone, setIsEditingPhone] = useState(false);
+  // Edit Existing Customer State (nama, WA, alamat)
+  const [isEditingCustomer, setIsEditingCustomer] = useState(false);
+  const [editNameValue, setEditNameValue] = useState('');
   const [editPhoneValue, setEditPhoneValue] = useState('');
-  const [isUpdatingPhone, setIsUpdatingPhone] = useState(false);
-  const [editPhoneError, setEditPhoneError] = useState('');
+  const [editAddressValue, setEditAddressValue] = useState('');
+  const [isUpdatingCustomer, setIsUpdatingCustomer] = useState(false);
+  const [editCustomerError, setEditCustomerError] = useState('');
 
   const [isPending, startTransition] = useTransition();
   const [errorMsg, setErrorMsg] = useState('');
   const [nameError, setNameError] = useState(false);
   const [phoneError, setPhoneError] = useState(false);
-  const [weightError, setWeightError] = useState(false);
-  const router = useRouter();
+  const [quantityError, setQuantityError] = useState('');
 
-  // Load customers
+  // Load customers & services dari database
   useEffect(() => {
     getCustomers().then(setCustomers).catch(console.error);
+    getServices()
+      .then((dbServices) => {
+        if (dbServices && dbServices.length > 0) {
+          setServices(dbServices);
+          setServiceId(String(dbServices[0].id));
+        }
+      })
+      .catch(console.error);
   }, []);
 
-  // Dummy data untuk layanan
-  const services = [
-    { id: 'cuci_setrika', name: 'Cuci & Setrika (Komplit)', price: 6000 },
-    { id: 'cuci_lipat', name: 'Cuci Lipat (Cuci Saja)', price: 4000 },
-    { id: 'setrika_saja', name: 'Setrika Saja', price: 3000 },
-  ];
+  // Tutup dropdown autocomplete jika klik di luar area combobox
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (comboboxRef.current && !comboboxRef.current.contains(event.target as Node)) {
+        setIsCustomerDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
-  const selectedService = services.find(s => s.id === serviceId);
-  const pricePerKg = selectedService?.price || 0;
-  const total = (Number(weight) || 0) * pricePerKg;
+  // Cleanup object URL preview saat unmount / berganti foto
+  useEffect(() => {
+    return () => {
+      if (basketPhotoPreview) {
+        URL.revokeObjectURL(basketPhotoPreview);
+      }
+    };
+  }, [basketPhotoPreview]);
 
-  const handleCustomerSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value;
-    setSelectedCustomerId(val);
-    setIsEditingPhone(false);
-    if (val !== 'new') {
-      const c = customers.find(c => c.id === val);
-      if (c) {
-        setCustomerName(c.name);
-        setCustomerPhone(c.phone);
-        setCustomerAddress(c.address || '');
+  const selectedService =
+    services.find((s) => String(s.id) === String(serviceId)) || services[0];
+  const isPcsUnit = (selectedService?.unit || 'kg').toLowerCase() === 'pcs';
+  const unitPrice = selectedService?.price || 0;
+  const parsedQty = Number(quantity) || 0;
+  const total = calculateSafeSubtotal(parsedQty, unitPrice);
+
+  // Kelompokkan layanan untuk dropdown yang mudah dibaca kasir
+  const regularKgServices = services.filter(
+    (s) => s.unit.toLowerCase() === 'kg' && !s.name.toLowerCase().includes('kilat') && !s.name.toLowerCase().includes('one day')
+  );
+  const expressKgServices = services.filter(
+    (s) => s.unit.toLowerCase() === 'kg' && (s.name.toLowerCase().includes('kilat') || s.name.toLowerCase().includes('one day'))
+  );
+  const pieceServices = services.filter((s) => s.unit.toLowerCase() === 'pcs');
+
+  const filteredCustomers = customers
+    .filter((c) => matchesCustomerQuery(c, customerSearch))
+    .slice(0, 8);
+
+  const handleSelectExistingCustomer = (c: Customer) => {
+    setSelectedCustomerId(c.id);
+    setCustomerName(c.name);
+    setCustomerPhone(c.phone);
+    setCustomerAddress(c.address || '');
+    setCustomerSearch('');
+    setIsCustomerDropdownOpen(false);
+    setIsEditingCustomer(false);
+    setNameError(false);
+    setPhoneError(false);
+  };
+
+  const handleSwitchToNewCustomer = (prefillQuery?: string) => {
+    setSelectedCustomerId('new');
+    setIsEditingCustomer(false);
+    setIsCustomerDropdownOpen(false);
+    const trimmed = (prefillQuery || '').trim();
+    if (trimmed) {
+      const onlyDigits = trimmed.replace(/[\s+-]/g, '');
+      if (/^\d{4,}$/.test(onlyDigits)) {
+        setCustomerPhone(onlyDigits.replace(/^(62|0)/, ''));
+        setCustomerName('');
+      } else {
+        setCustomerName(trimmed);
+        setCustomerPhone('');
       }
     } else {
       setCustomerName('');
       setCustomerPhone('');
-      setCustomerAddress('');
     }
+    setCustomerAddress('');
+    setCustomerSearch('');
+  };
+
+  const handleServiceChange = (nextServiceId: string) => {
+    const nextSvc = services.find((s) => String(s.id) === nextServiceId);
+    const prevIsPcs = isPcsUnit;
+    const nextIsPcs = (nextSvc?.unit || 'kg').toLowerCase() === 'pcs';
+
+    setServiceId(nextServiceId);
+    setQuantityError('');
+
+    if (prevIsPcs !== nextIsPcs) {
+      setQuantity(nextIsPcs ? '1' : '');
+    }
+  };
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setPhotoError('');
+
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('File harus berupa gambar (JPG, PNG, atau WEBP).');
+      return;
+    }
+
+    setIsCompressingPhoto(true);
+    try {
+      const compressed = await compressBasketImage(file, {
+        maxDimension: 1024,
+        quality: 0.72,
+      });
+
+      if (basketPhotoPreview) {
+        URL.revokeObjectURL(basketPhotoPreview);
+      }
+
+      setBasketPhotoFile(compressed.file);
+      setBasketPhotoPreview(compressed.previewUrl);
+      setBasketPhotoInfo(
+        `${formatFileSize(compressed.compressedSize)} (dikompresi dari ${formatFileSize(compressed.originalSize)})`
+      );
+    } catch (err: unknown) {
+      if (file.size <= 4 * 1024 * 1024) {
+        if (basketPhotoPreview) {
+          URL.revokeObjectURL(basketPhotoPreview);
+        }
+        setBasketPhotoFile(file);
+        setBasketPhotoPreview(URL.createObjectURL(file));
+        setBasketPhotoInfo(formatFileSize(file.size));
+      } else {
+        const message =
+          err instanceof Error ? err.message : 'Gagal memproses foto. Coba pilih foto lain.';
+        setPhotoError(message);
+      }
+    } finally {
+      setIsCompressingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    if (basketPhotoPreview) {
+      URL.revokeObjectURL(basketPhotoPreview);
+    }
+    setBasketPhotoFile(null);
+    setBasketPhotoPreview(null);
+    setBasketPhotoInfo('');
+    setPhotoError('');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    setWeightError(false);
+    setQuantityError('');
     setNameError(false);
     setPhoneError(false);
-    
+
     let hasError = false;
 
-    if (!weight || weight <= 0) {
-      setWeightError(true);
-      hasError = true;
+    if (isPcsUnit) {
+      if (!parsedQty || !Number.isInteger(parsedQty) || parsedQty < 1) {
+        setQuantityError('Jumlah item (Pcs) harus bilangan bulat minimal 1');
+        hasError = true;
+      }
+    } else {
+      if (!parsedQty || parsedQty <= 0) {
+        setQuantityError('Berat cucian harus lebih dari 0 kg');
+        hasError = true;
+      }
     }
-    
+
     if (selectedCustomerId === 'new') {
-      if (!customerName) {
+      if (!customerName.trim()) {
         setNameError(true);
         hasError = true;
       }
-      if (!customerPhone) {
+      if (!customerPhone.trim()) {
         setPhoneError(true);
         hasError = true;
       }
@@ -106,26 +342,38 @@ export default function NewTransactionPage() {
     if (selectedCustomerId !== 'new') {
       formData.append('customerId', selectedCustomerId);
     } else {
-      formData.append('customerName', customerName);
-      // Prepend +62 or 62 if not present implicitly based on UI, but we'll just store whatever is typed + 62 prefix since UI has +62 hardcoded.
-      formData.append('customerPhone', '62' + customerPhone.replace(/^0+/, '').replace(/\D/g, ''));
-      if (customerAddress) {
-        formData.append('customerAddress', customerAddress);
+      formData.append('customerName', customerName.trim());
+      formData.append(
+        'customerPhone',
+        '62' + customerPhone.replace(/^0+/, '').replace(/\D/g, '')
+      );
+      if (customerAddress.trim()) {
+        formData.append('customerAddress', customerAddress.trim());
       }
     }
-    
-    formData.append('weight', weight.toString());
-    formData.append('serviceId', serviceId);
+
+    formData.append('weight', String(parsedQty));
+    formData.append('serviceId', String(serviceId));
     formData.append('paymentStatus', paymentStatus.toUpperCase());
     if (physicalNotes.trim()) {
       formData.append('physicalNotes', physicalNotes.trim());
     }
-    
+    if (basketPhotoFile) {
+      formData.append('basketPhoto', basketPhotoFile);
+    }
+    formData.append('printReceipt', printReceipt ? 'true' : 'false');
+
     startTransition(async () => {
       try {
         await createTransaction(formData);
-      } catch (err: any) {
-        setErrorMsg(err.message || 'Terjadi kesalahan saat menyimpan transaksi');
+      } catch (err: unknown) {
+        const redirectErr = err as { digest?: string } | null;
+        if (redirectErr?.digest?.startsWith('NEXT_REDIRECT')) {
+          throw err;
+        }
+        const message =
+          err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan transaksi';
+        setErrorMsg(message);
       }
     });
   };
@@ -133,287 +381,676 @@ export default function NewTransactionPage() {
   return (
     <div className="min-h-screen w-full bg-slate-50 flex justify-center py-6 px-4">
       <div className="w-full max-w-md bg-white rounded-[2rem] p-6 shadow-sm border border-slate-100 flex flex-col gap-6">
-        
         {/* Top Header */}
         <div className="flex items-center justify-between">
           <HeaderBrand layout="row" subtitle="KASIR" />
-          <div className="bg-blue-50 text-blue-600 px-3 py-1.5 rounded-full text-[10px] font-bold tracking-widest uppercase shrink-0">
+          <div className="bg-blue-50 text-blue-600 px-3 py-1.5 rounded-full text-[11px] font-bold tracking-widest uppercase shrink-0">
             TRANSAKSI
           </div>
         </div>
 
         {/* Title Section */}
         <div className="flex gap-4 items-center">
-          <Link 
-            href="/dashboard" 
-            className="w-10 h-10 shrink-0 flex items-center justify-center bg-white border border-slate-200 rounded-full text-slate-600 hover:bg-slate-50 transition-colors shadow-sm"
+          <Link
+            href="/dashboard"
+            className="w-11 h-11 shrink-0 flex items-center justify-center bg-white border border-slate-200 rounded-full text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
           >
-            <ArrowLeft size={20} />
+            <ArrowLeft size={22} />
           </Link>
           <div>
-            <p className="text-xs font-bold text-slate-400 tracking-widest uppercase mb-0.5">Data pelanggan dan cucian</p>
+            <p className="text-xs font-bold text-slate-400 tracking-widest uppercase mb-0.5">
+              Data pelanggan dan cucian
+            </p>
             <h2 className="text-2xl font-bold text-slate-900">Form Transaksi Baru</h2>
           </div>
         </div>
 
         {/* Main Form */}
-        <div className="mt-2">
+        <div className="mt-1">
           <form className="space-y-6" onSubmit={handleSubmit}>
-            
-            {/* Pilih Pelanggan */}
-            <div className="flex flex-col space-y-2">
-              <label className="text-sm font-semibold text-slate-800">Pilih Pelanggan</label>
+            {/* Cari & Pilih Pelanggan (Searchable Autocomplete Combobox) */}
+            <div className="flex flex-col space-y-2.5" ref={comboboxRef}>
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-bold text-slate-900">Cari / Pilih Pelanggan</label>
+                {selectedCustomerId !== 'new' && (
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchToNewCustomer()}
+                    className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Pelanggan Baru</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Input Pencarian Pelanggan */}
               <div className="relative">
-                <select 
-                  value={selectedCustomerId}
-                  onChange={handleCustomerSelect}
-                  className="appearance-none w-full rounded-xl border border-slate-200 bg-white py-3 pl-4 pr-10 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition-colors"
-                >
-                  <option value="new">+ Tambah Pelanggan Baru</option>
-                  {customers.map(c => (
-                    <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
-                  ))}
-                </select>
-                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
+                  <Search className="h-5 w-5 text-slate-400" />
+                </div>
+                <input
+                  type="text"
+                  value={customerSearch}
+                  onFocus={() => setIsCustomerDropdownOpen(true)}
+                  onChange={(e) => {
+                    setCustomerSearch(e.target.value);
+                    setIsCustomerDropdownOpen(true);
+                  }}
+                  placeholder="Ketik nama atau nomor HP pelanggan lama..."
+                  className="w-full rounded-xl border border-slate-300 bg-white py-3.5 pl-12 pr-10 text-base text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors"
+                />
+                {customerSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomerSearch('')}
+                    aria-label="Hapus pencarian"
+                    className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                )}
+
+                {/* Daftar Saran Pelanggan */}
+                {isCustomerDropdownOpen && (
+                  <div className="absolute z-30 mt-2 w-full rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden">
+                    <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchToNewCustomer(customerSearch)}
+                        className="w-full flex items-center gap-3 px-4 py-3.5 text-left bg-blue-50/70 hover:bg-blue-100/70 text-blue-700 font-semibold text-sm transition-colors"
+                      >
+                        <UserPlus className="w-5 h-5 shrink-0" />
+                        <span>
+                          + Tambah Pelanggan Baru
+                          {customerSearch.trim() ? ` "${customerSearch.trim()}"` : ''}
+                        </span>
+                      </button>
+
+                      {filteredCustomers.length === 0 ? (
+                        <div className="px-4 py-4 text-sm text-slate-500 text-center">
+                          Pelanggan tidak ditemukan. Tekan tombol biru di atas untuk tambah baru.
+                        </div>
+                      ) : (
+                        filteredCustomers.map((c) => {
+                          const isSelected = selectedCustomerId === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => handleSelectExistingCustomer(c)}
+                              className={`w-full px-4 py-3 text-left flex items-start justify-between gap-2 transition-colors ${
+                                isSelected ? 'bg-blue-50' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-slate-900 truncate">
+                                  {c.name}
+                                </p>
+                                <p className="text-xs font-medium text-slate-600 mt-0.5">
+                                  {c.phone}
+                                </p>
+                                {c.address && (
+                                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                                    {c.address}
+                                  </p>
+                                )}
+                              </div>
+                              {isSelected && (
+                                <span className="text-xs font-bold text-blue-600 shrink-0 mt-0.5">
+                                  Dipilih
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
             {selectedCustomerId === 'new' ? (
-              <>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
+                    Pelanggan Baru
+                  </span>
+                  <span className="text-xs text-slate-500">Nomor HP = ID Pelanggan</span>
+                </div>
+
                 {/* Nama Pelanggan */}
-                <div className="flex flex-col space-y-2">
-                  <label className="text-sm font-semibold text-slate-800">Nama Pelanggan Baru</label>
-                  <input 
-                    type="text" 
+                <div className="flex flex-col space-y-1.5">
+                  <label className="text-sm font-bold text-slate-800">Nama Pelanggan Baru</label>
+                  <input
+                    type="text"
                     value={customerName}
                     onChange={(e) => {
                       setCustomerName(e.target.value);
                       setNameError(false);
                     }}
-                    placeholder="Contoh: Budi Santoso" 
-                    className={`w-full rounded-xl border bg-white py-3 px-4 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 transition-colors ${nameError ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-blue-600 focus:ring-blue-600'}`}
+                    placeholder="Contoh: Budi Santoso"
+                    className={`w-full rounded-xl border bg-white py-3.5 px-4 text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                      nameError
+                        ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20'
+                        : 'border-slate-300 focus:border-blue-600 focus:ring-blue-600/20'
+                    }`}
                   />
-                  {nameError && <p className="text-xs text-red-500 mt-1">Nama pelanggan wajib diisi</p>}
+                  {nameError && (
+                    <p className="text-xs font-medium text-red-600">Nama pelanggan wajib diisi</p>
+                  )}
                 </div>
 
                 {/* Nomor WhatsApp */}
-                <div className="flex flex-col space-y-2">
-                  <label className="text-sm font-semibold text-slate-800">Nomor WhatsApp</label>
+                <div className="flex flex-col space-y-1.5">
+                  <label className="text-sm font-bold text-slate-800">Nomor WhatsApp</label>
                   <div className="flex">
-                    <div className="flex items-center justify-center rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-4 text-sm font-medium text-slate-600">
+                    <div className="flex items-center justify-center rounded-l-xl border border-r-0 border-slate-300 bg-slate-100 px-4 text-base font-semibold text-slate-700">
                       +62
                     </div>
-                    <input 
-                      type="tel" 
+                    <input
+                      type="tel"
+                      inputMode="tel"
                       value={customerPhone}
                       onChange={(e) => {
                         setCustomerPhone(e.target.value);
                         setPhoneError(false);
                       }}
-                      placeholder="812 3456 7890" 
-                      className={`w-full rounded-r-xl border bg-white py-3 px-4 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 transition-colors ${phoneError ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-blue-600 focus:ring-blue-600'}`}
+                      placeholder="812 3456 7890"
+                      className={`w-full rounded-r-xl border bg-white py-3.5 px-4 text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                        phoneError
+                          ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20'
+                          : 'border-slate-300 focus:border-blue-600 focus:ring-blue-600/20'
+                      }`}
                     />
                   </div>
-                  {phoneError && <p className="text-xs text-red-500 mt-1">Nomor WhatsApp wajib diisi</p>}
+                  {phoneError && (
+                    <p className="text-xs font-medium text-red-600">Nomor WhatsApp wajib diisi</p>
+                  )}
                 </div>
 
                 {/* Alamat (Opsional) */}
-                <div className="flex flex-col space-y-2">
-                  <label className="text-sm font-semibold text-slate-800">Alamat <span className="text-slate-400 font-normal">(Opsional)</span></label>
-                  <textarea 
+                <div className="flex flex-col space-y-1.5">
+                  <label className="text-sm font-bold text-slate-800">
+                    Alamat <span className="text-slate-500 font-normal">(Opsional)</span>
+                  </label>
+                  <textarea
                     rows={2}
                     value={customerAddress}
                     onChange={(e) => setCustomerAddress(e.target.value)}
-                    placeholder="Contoh: Jl. Sudirman No. 12" 
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3 px-4 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition-colors resize-none"
+                    placeholder="Contoh: Jl. Sudirman No. 12"
+                    className="w-full rounded-xl border border-slate-300 bg-white py-3 px-4 text-base text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors resize-none"
                   />
                 </div>
-              </>
-            ) : selectedCustomerId !== '' ? (
-              <div className="rounded-xl bg-slate-50 p-4 border border-slate-100 flex flex-col space-y-2 relative">
-                 <div className="flex justify-between items-start">
-                   <div className="flex flex-col space-y-1">
-                     <span className="text-sm font-semibold text-slate-900">{customerName}</span>
-                     {!isEditingPhone && (
-                       <span className="text-sm text-slate-500">{customerPhone}</span>
-                     )}
-                     {customerAddress && !isEditingPhone && (
-                       <span className="text-xs text-slate-400 leading-snug line-clamp-2">{customerAddress}</span>
-                     )}
-                   </div>
-                   {!isEditingPhone && (
-                     <button
-                       type="button"
-                       onClick={() => {
-                         setEditPhoneValue(customerPhone);
-                         setEditPhoneError('');
-                         setIsEditingPhone(true);
-                       }}
-                       className="text-xs font-medium text-blue-600 hover:text-blue-700 flex items-center space-x-1"
-                     >
-                       <Pencil className="w-3 h-3" />
-                       <span>Edit Nomor</span>
-                     </button>
-                   )}
-                 </div>
-
-                 {isEditingPhone && (
-                   <div className="mt-2 flex flex-col space-y-2">
-                     <div className="flex">
-                       <div className="flex items-center justify-center rounded-l-xl border border-r-0 border-slate-200 bg-white px-3 text-sm font-medium text-slate-600">
-                         +62
-                       </div>
-                       <input 
-                         type="tel"
-                         value={editPhoneValue.replace(/^62/, '')}
-                         onChange={(e) => setEditPhoneValue(e.target.value)}
-                         className="w-full rounded-r-xl border border-slate-200 bg-white py-2 px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition-colors"
-                         autoFocus
-                       />
-                     </div>
-                     {editPhoneError && <span className="text-xs text-red-500">{editPhoneError}</span>}
-                     <div className="flex justify-end space-x-2 pt-1">
-                       <button
-                         type="button"
-                         onClick={() => setIsEditingPhone(false)}
-                         disabled={isUpdatingPhone}
-                         className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50"
-                       >
-                         Batal
-                       </button>
-                       <button
-                         type="button"
-                         disabled={isUpdatingPhone}
-                         onClick={async () => {
-                           setIsUpdatingPhone(true);
-                           setEditPhoneError('');
-                           try {
-                             const updated = await updateCustomerPhone(selectedCustomerId, editPhoneValue);
-                             setCustomerPhone(updated.phone);
-                             setCustomers(customers.map(c => c.id === selectedCustomerId ? { ...c, phone: updated.phone } : c));
-                             setIsEditingPhone(false);
-                           } catch (err: any) {
-                             setEditPhoneError(err.message || 'Gagal menyimpan');
-                           } finally {
-                             setIsUpdatingPhone(false);
-                           }
-                         }}
-                         className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center"
-                       >
-                         {isUpdatingPhone ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
-                         Simpan
-                       </button>
-                     </div>
-                   </div>
-                 )}
               </div>
-            ) : null}
-            {/* Grid Berat & Layanan */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col space-y-2">
-                <label className="text-sm font-semibold text-slate-800">
-                  Berat <span className="text-slate-400 font-normal">(Kg)</span>
-                </label>
-                <div className="relative">
-                  <input 
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    placeholder="0.0" 
-                    value={weight}
-                    onChange={(e) => {
-                      setWeight(e.target.value ? Number(e.target.value) : '');
-                      setWeightError(false);
-                    }}
-                    className={`[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none w-full rounded-xl border bg-white py-3 pl-4 pr-10 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 transition-colors ${weightError ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-blue-600 focus:ring-blue-600'}`}
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400 pointer-events-none">
-                    kg
+            ) : (
+              <div className="rounded-2xl bg-blue-50/50 p-4 border-2 border-blue-200 flex flex-col space-y-3">
+                <div className="flex justify-between items-start gap-2">
+                  <div className="flex flex-col space-y-1 min-w-0">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+                      Pelanggan Lama Terpilih
+                    </span>
+                    <span className="text-base font-bold text-slate-900 truncate">
+                      {customerName}
+                    </span>
+                    <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
+                      <Phone className="w-4 h-4 text-blue-600 shrink-0" />
+                      {customerPhone}
+                    </span>
+                    {customerAddress && (
+                      <span className="text-xs text-slate-600 flex items-start gap-1.5 leading-snug pt-0.5">
+                        <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                        <span>{customerAddress}</span>
+                      </span>
+                    )}
+                  </div>
+                  {!isEditingCustomer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditNameValue(customerName);
+                        setEditPhoneValue(customerPhone);
+                        setEditAddressValue(customerAddress);
+                        setEditCustomerError('');
+                        setIsEditingCustomer(true);
+                      }}
+                      className="text-xs font-bold text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 px-3 py-2 rounded-xl flex items-center gap-1.5 shrink-0 shadow-xs"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit Data</span>
+                    </button>
+                  )}
+                </div>
+
+                {isEditingCustomer && (
+                  <div className="pt-2 border-t border-blue-200/70 flex flex-col space-y-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Nama Pelanggan</label>
+                      <input
+                        type="text"
+                        value={editNameValue}
+                        onChange={(e) => setEditNameValue(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Nomor WhatsApp</label>
+                      <div className="flex">
+                        <div className="flex items-center justify-center rounded-l-xl border border-r-0 border-slate-300 bg-slate-100 px-3 text-sm font-semibold text-slate-600">
+                          +62
+                        </div>
+                        <input
+                          type="tel"
+                          value={editPhoneValue.replace(/^62/, '')}
+                          onChange={(e) => setEditPhoneValue(e.target.value)}
+                          className="w-full rounded-r-xl border border-slate-300 bg-white py-2.5 px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Alamat (Opsional)</label>
+                      <textarea
+                        rows={2}
+                        value={editAddressValue}
+                        onChange={(e) => setEditAddressValue(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 resize-none"
+                      />
+                    </div>
+                    {editCustomerError && (
+                      <span className="text-xs font-medium text-red-600">{editCustomerError}</span>
+                    )}
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingCustomer(false)}
+                        disabled={isUpdatingCustomer}
+                        className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isUpdatingCustomer}
+                        onClick={async () => {
+                          setIsUpdatingCustomer(true);
+                          setEditCustomerError('');
+                          try {
+                            const updated = await updateCustomerInfo(selectedCustomerId, {
+                              name: editNameValue,
+                              phone: editPhoneValue,
+                              address: editAddressValue,
+                            });
+                            setCustomerName(updated.name);
+                            setCustomerPhone(updated.phone);
+                            setCustomerAddress(updated.address || '');
+                            setCustomers((prev) =>
+                              prev.map((c) =>
+                                c.id === selectedCustomerId
+                                  ? {
+                                      ...c,
+                                      name: updated.name,
+                                      phone: updated.phone,
+                                      address: updated.address,
+                                    }
+                                  : c
+                              )
+                            );
+                            setIsEditingCustomer(false);
+                          } catch (err: unknown) {
+                            const message =
+                              err instanceof Error ? err.message : 'Gagal menyimpan perubahan';
+                            setEditCustomerError(message);
+                          } finally {
+                            setIsUpdatingCustomer(false);
+                          }
+                        }}
+                        className="px-4 py-2 text-xs font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 flex items-center gap-1.5"
+                      >
+                        {isUpdatingCustomer && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>Simpan Perubahan</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Pilih Jenis Layanan (Kiloan Reguler, Kilat / One Day, Satuan Pcs) */}
+            <div className="flex flex-col space-y-2">
+              <label className="text-sm font-bold text-slate-900">Jenis Layanan</label>
+              <div className="relative">
+                <select
+                  value={serviceId}
+                  onChange={(e) => handleServiceChange(e.target.value)}
+                  className="appearance-none w-full rounded-xl border border-slate-300 bg-white py-3.5 pl-4 pr-10 text-base font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors"
+                >
+                  {regularKgServices.length > 0 && (
+                    <optgroup label="Kiloan Reguler (Kg)">
+                      {regularKgServices.map((s) => (
+                        <option key={s.id} value={String(s.id)}>
+                          {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {expressKgServices.length > 0 && (
+                    <optgroup label="Kilat / One Day Service (Kg)">
+                      {expressKgServices.map((s) => (
+                        <option key={s.id} value={String(s.id)}>
+                          {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {pieceServices.length > 0 && (
+                    <optgroup label="Layanan Satuan (Pcs)">
+                      {pieceServices.map((s) => (
+                        <option key={s.id} value={String(s.id)}>
+                          {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Pcs
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500 pointer-events-none" />
+              </div>
+              {selectedService && (
+                <div className="flex items-center justify-between text-xs text-slate-600 px-1">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <Clock className="w-3.5 h-3.5 text-blue-600" />
+                    Estimasi selesai: {formatEstimationText(selectedService.estimatedDurationHours)}
+                  </span>
+                  <span className="font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">
+                    Satuan: {formatUnitLabel(selectedService.unit)}
                   </span>
                 </div>
-                {weightError && <p className="text-xs text-red-500 mt-1">Berat cucian harus lebih dari 0 kg</p>}
-              </div>
-              
-              <div className="flex flex-col space-y-2">
-                <label className="text-sm font-semibold text-slate-800">Layanan</label>
-                <div className="relative">
-                  <select 
-                    value={serviceId}
-                    onChange={(e) => setServiceId(e.target.value)}
-                    className="appearance-none w-full rounded-xl border border-slate-200 bg-white py-3 pl-4 pr-10 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition-colors"
+              )}
+            </div>
+
+            {/* Input Kuantitas Dinamis: Berat (Kg) atau Jumlah (Pcs) */}
+            <div className="flex flex-col space-y-2">
+              <label className="text-sm font-bold text-slate-900">
+                {isPcsUnit ? 'Jumlah (Pcs)' : 'Berat (Kg)'}
+              </label>
+
+              {isPcsUnit ? (
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = Math.max(1, Math.floor(parsedQty || 1) - 1);
+                      setQuantity(String(next));
+                      setQuantityError('');
+                    }}
+                    aria-label="Kurangi jumlah"
+                    className="h-12 w-12 shrink-0 rounded-xl border-2 border-slate-300 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center active:scale-95 transition-transform"
                   >
-                    {services.map(s => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                    <Minus className="w-5 h-5" />
+                  </button>
+                  <div className="relative flex-1">
+                    <input
+                      type="number"
+                      step="1"
+                      min="1"
+                      inputMode="numeric"
+                      placeholder="1"
+                      value={quantity}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/[^\d]/g, '');
+                        setQuantity(raw);
+                        setQuantityError('');
+                      }}
+                      className={`[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none w-full rounded-xl border bg-white py-3.5 pl-4 pr-14 text-center text-lg font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                        quantityError
+                          ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20'
+                          : 'border-slate-300 focus:border-blue-600 focus:ring-blue-600/20'
+                      }`}
+                    />
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-500 pointer-events-none">
+                      Pcs
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = Math.floor(parsedQty || 0) + 1;
+                      setQuantity(String(next));
+                      setQuantityError('');
+                    }}
+                    aria-label="Tambah jumlah"
+                    className="h-12 w-12 shrink-0 rounded-xl border-2 border-blue-600 bg-blue-50 text-blue-700 hover:bg-blue-100 flex items-center justify-center active:scale-95 transition-transform"
+                  >
+                    <Plus className="w-5 h-5" />
+                  </button>
                 </div>
-              </div>
+              ) : (
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    inputMode="decimal"
+                    placeholder="Contoh: 3.5"
+                    value={quantity}
+                    onChange={(e) => {
+                      setQuantity(e.target.value);
+                      setQuantityError('');
+                    }}
+                    className={`[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none w-full rounded-xl border bg-white py-3.5 pl-4 pr-14 text-base font-semibold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                      quantityError
+                        ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20'
+                        : 'border-slate-300 focus:border-blue-600 focus:ring-blue-600/20'
+                    }`}
+                  />
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-500 pointer-events-none">
+                    Kg
+                  </span>
+                </div>
+              )}
+
+              {quantityError && <p className="text-xs font-medium text-red-600">{quantityError}</p>}
             </div>
 
             {/* Status Bayar */}
             <div className="flex flex-col space-y-2 pt-1">
-              <label className="text-sm font-semibold text-slate-800">Status Bayar</label>
-              <div className="grid grid-cols-2 gap-4">
+              <label className="text-sm font-bold text-slate-900">Status Bayar</label>
+              <div className="grid grid-cols-2 gap-3.5">
                 {/* Lunas */}
-                <label className={`relative flex cursor-pointer items-center rounded-xl border p-4 transition-all duration-200 ${paymentStatus === 'lunas' ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
-                  <input 
-                    type="radio" 
-                    name="payment_status" 
-                    value="lunas" 
-                    className="peer sr-only" 
-                    checked={paymentStatus === 'lunas'} 
-                    onChange={() => setPaymentStatus('lunas')} 
+                <label
+                  className={`relative flex cursor-pointer items-center rounded-xl border-2 p-4 transition-all duration-200 ${
+                    paymentStatus === 'lunas'
+                      ? 'border-blue-600 bg-blue-50/70'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment_status"
+                    value="lunas"
+                    className="peer sr-only"
+                    checked={paymentStatus === 'lunas'}
+                    onChange={() => setPaymentStatus('lunas')}
                   />
-                  <div className={`mr-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border transition-colors ${paymentStatus === 'lunas' ? 'border-blue-600 bg-blue-600' : 'border-slate-300 bg-white'}`}>
-                    {paymentStatus === 'lunas' && <div className="h-2 w-2 rounded-full bg-white"></div>}
+                  <div
+                    className={`mr-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                      paymentStatus === 'lunas'
+                        ? 'border-blue-600 bg-blue-600'
+                        : 'border-slate-300 bg-white'
+                    }`}
+                  >
+                    {paymentStatus === 'lunas' && (
+                      <div className="h-2 w-2 rounded-full bg-white"></div>
+                    )}
                   </div>
-                  <span className={`text-sm font-medium ${paymentStatus === 'lunas' ? 'text-blue-700' : 'text-slate-600'}`}>
+                  <span
+                    className={`text-base font-bold ${
+                      paymentStatus === 'lunas' ? 'text-blue-700' : 'text-slate-700'
+                    }`}
+                  >
                     Lunas
                   </span>
                 </label>
-                
-                {/* Belum Lunas (Kasbon) - Merujuk pada aturan oranye di DESIGN_SYSTEM.md */}
-                <label className={`relative flex cursor-pointer items-center rounded-xl border p-4 transition-all duration-200 ${paymentStatus === 'kasbon' ? 'border-amber-500 bg-amber-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
-                  <input 
-                    type="radio" 
-                    name="payment_status" 
-                    value="kasbon" 
-                    className="peer sr-only" 
-                    checked={paymentStatus === 'kasbon'} 
-                    onChange={() => setPaymentStatus('kasbon')} 
+
+                {/* Belum Lunas (Kasbon) */}
+                <label
+                  className={`relative flex cursor-pointer items-center rounded-xl border-2 p-4 transition-all duration-200 ${
+                    paymentStatus === 'kasbon'
+                      ? 'border-amber-500 bg-amber-50'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment_status"
+                    value="kasbon"
+                    className="peer sr-only"
+                    checked={paymentStatus === 'kasbon'}
+                    onChange={() => setPaymentStatus('kasbon')}
                   />
-                  <div className={`mr-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border transition-colors ${paymentStatus === 'kasbon' ? 'border-amber-500 bg-amber-500' : 'border-slate-300 bg-white'}`}>
-                    {paymentStatus === 'kasbon' && <div className="h-2 w-2 rounded-full bg-white"></div>}
+                  <div
+                    className={`mr-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                      paymentStatus === 'kasbon'
+                        ? 'border-amber-500 bg-amber-500'
+                        : 'border-slate-300 bg-white'
+                    }`}
+                  >
+                    {paymentStatus === 'kasbon' && (
+                      <div className="h-2 w-2 rounded-full bg-white"></div>
+                    )}
                   </div>
-                  <span className={`text-sm font-medium ${paymentStatus === 'kasbon' ? 'text-amber-700' : 'text-slate-600'}`}>
-                    Belum Lunas
+                  <span
+                    className={`text-base font-bold ${
+                      paymentStatus === 'kasbon' ? 'text-amber-800' : 'text-slate-700'
+                    }`}
+                  >
+                    Kasbon
                   </span>
                 </label>
               </div>
             </div>
 
+            {/* Foto Keranjang Pakaian (Opsional) */}
+            <div className="flex flex-col space-y-2 pt-1">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-bold text-slate-900">
+                  Foto Keranjang Pakaian{' '}
+                  <span className="text-slate-500 font-normal">(Opsional)</span>
+                </label>
+                {basketPhotoPreview && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="text-xs font-bold text-red-600 hover:text-red-700 flex items-center gap-1"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Hapus</span>
+                  </button>
+                )}
+              </div>
+
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handlePhotoChange}
+                className="hidden"
+              />
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoChange}
+                className="hidden"
+              />
+
+              {basketPhotoPreview ? (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
+                  <div className="relative overflow-hidden rounded-xl bg-white">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={basketPhotoPreview}
+                      alt="Pratinjau foto keranjang"
+                      className="w-full h-44 object-cover"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-xs font-medium text-slate-600 truncate">
+                      {basketPhotoInfo}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => cameraInputRef.current?.click()}
+                      className="text-xs font-bold text-blue-600 hover:text-blue-700 shrink-0 ml-2"
+                    >
+                      Foto Ulang
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    disabled={isCompressingPhoto}
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 py-4 px-3 text-slate-700 hover:border-blue-500 hover:bg-blue-50/50 hover:text-blue-700 transition-colors disabled:opacity-50"
+                  >
+                    {isCompressingPhoto ? (
+                      <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
+                    ) : (
+                      <Camera className="w-6 h-6 text-blue-600" />
+                    )}
+                    <span className="text-sm font-bold">Ambil Foto HP</span>
+                    <span className="text-xs text-slate-500">Kamera langsung</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isCompressingPhoto}
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 py-4 px-3 text-slate-700 hover:border-blue-500 hover:bg-blue-50/50 hover:text-blue-700 transition-colors disabled:opacity-50"
+                  >
+                    <ImagePlus className="w-6 h-6 text-slate-600" />
+                    <span className="text-sm font-bold">Unggah Gambar</span>
+                    <span className="text-xs text-slate-500">Dari galeri / file</span>
+                  </button>
+                </div>
+              )}
+
+              <p className="text-xs text-slate-500">
+                Foto dikompresi ringan agar hemat memori &amp; membantu mencocokkan keranjang tanpa wajib cetak nota.
+              </p>
+              {photoError && <p className="text-xs font-medium text-red-600">{photoError}</p>}
+            </div>
+
             {/* Catatan Fisik */}
             <div className="flex flex-col space-y-2 pt-1">
-              <label className="text-sm font-semibold text-slate-800">
-                Catatan Fisik Pakaian <span className="text-slate-400 font-normal">(Opsional)</span>
+              <label className="text-sm font-bold text-slate-900">
+                Catatan Fisik Pakaian <span className="text-slate-500 font-normal">(Opsional)</span>
               </label>
-              <textarea 
+              <textarea
                 rows={3}
                 name="physicalNotes"
                 value={physicalNotes}
                 onChange={(e) => setPhysicalNotes(e.target.value)}
-                placeholder="Contoh: Noda di bagian kerah, kancing lepas..." 
-                className="w-full rounded-xl border border-slate-200 bg-white py-3 px-4 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition-colors resize-none"
+                placeholder="Contoh: Noda di kerah kemeja putih, kancing jaket lepas..."
+                className="w-full rounded-xl border border-slate-300 bg-white py-3 px-4 text-base text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors resize-none"
               />
             </div>
 
             {/* Area Kalkulasi Total Otomatis */}
-            <div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 p-4 border border-slate-100">
+            <div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 p-4 border border-slate-200">
               <div className="flex flex-col">
-                <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Tagihan</span>
-                <span className="text-sm font-medium text-slate-400 mt-0.5">
-                  {weight ? `${weight} kg × Rp ${new Intl.NumberFormat('id-ID').format(pricePerKg)}` : 'Pilih berat & layanan'}
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Total Tagihan
+                </span>
+                <span className="text-sm font-medium text-slate-600 mt-0.5">
+                  {parsedQty > 0
+                    ? `${formatQuantityWithUnit(parsedQty, selectedService?.unit)} × Rp ${new Intl.NumberFormat('id-ID').format(unitPrice)}`
+                    : isPcsUnit
+                      ? 'Masukkan jumlah item'
+                      : 'Masukkan berat cucian'}
                 </span>
               </div>
               <span className="text-2xl font-bold text-blue-600 tracking-tight">
@@ -421,26 +1058,67 @@ export default function NewTransactionPage() {
               </span>
             </div>
 
-            {errorMsg && <p className="text-sm text-red-500 font-medium text-center">{errorMsg}</p>}
-            
+            {/* Opsi Tambahan: Cetak Struk Thermal 58mm (Opsional — Konsep Zero-Cost) */}
+            <label className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 cursor-pointer hover:bg-slate-50/80 transition-colors">
+              <div className="relative flex items-center mt-0.5">
+                <input
+                  type="checkbox"
+                  checked={printReceipt}
+                  onChange={(e) => setPrintReceipt(e.target.checked)}
+                  className="peer h-6 w-6 cursor-pointer appearance-none rounded-md border-2 border-slate-300 bg-white checked:border-blue-600 checked:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 transition-all"
+                />
+                <Check className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-4 w-4 text-white opacity-0 peer-checked:opacity-100 stroke-[3]" />
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center flex-wrap gap-1.5">
+                  <Printer className="w-4 h-4 text-slate-600" />
+                  <span className="text-sm font-bold text-slate-900">
+                    Cetak struk thermal 58mm
+                  </span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                    Opsional
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Tanpa printer pun transaksi tetap tersimpan dan nota digital otomatis terkirim ke WhatsApp pelanggan.
+                </p>
+              </div>
+            </label>
+
+            {errorMsg && (
+              <p className="text-sm text-red-600 font-semibold text-center bg-red-50 border border-red-200 rounded-xl p-3">
+                {errorMsg}
+              </p>
+            )}
+
             {/* Submit Button */}
-            <div className="pt-2">
-              <button 
-                type="submit" 
-                disabled={isPending}
-                className="flex w-full items-center justify-center space-x-2 rounded-2xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
+            <div className="pt-1">
+              <button
+                type="submit"
+                disabled={isPending || isCompressingPhoto}
+                className="flex w-full items-center justify-center space-x-2 rounded-2xl bg-blue-600 py-4 text-base font-bold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
               >
-                {isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <QrCode className="h-5 w-5" />}
-                <span>{isPending ? 'Menyimpan...' : '+ Simpan & Cetak QR Code'}</span>
+                {isPending ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : printReceipt ? (
+                  <Printer className="h-5 w-5" />
+                ) : (
+                  <Send className="h-5 w-5" />
+                )}
+                <span>
+                  {isPending
+                    ? 'Menyimpan & Mengirim WA...'
+                    : printReceipt
+                      ? 'Simpan, Kirim WA & Cetak 58mm'
+                      : 'Simpan & Kirim Nota WhatsApp'}
+                </span>
               </button>
             </div>
-
           </form>
         </div>
-        
+
         {/* Footer Text */}
         <FooterBrand />
-
       </div>
     </div>
   );

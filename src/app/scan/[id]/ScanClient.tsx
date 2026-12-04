@@ -1,7 +1,7 @@
 'use client';
 
 import { useTransition } from 'react';
-import { LaundryStatus } from '@/lib/orderMapper';
+import { LaundryStatus, getServiceWorkflowType } from '@/lib/orderMapper';
 import { updateTransactionStatus } from '@/actions/transaction';
 import { useRouter } from 'next/navigation';
 import { Loader2, ArrowRight, MessageCircle } from 'lucide-react';
@@ -11,6 +11,7 @@ export interface ScanClientProps {
   transactionId?: string;
   currentStatus?: LaundryStatus;
   serviceType?: string;
+  unit?: string;
   customerName?: string;
   customerPhone?: string;
   invoiceNumber?: string;
@@ -22,6 +23,7 @@ export interface ScanClientProps {
     invoiceNumber: string;
     status: LaundryStatus;
     serviceType: string;
+    unit?: string;
     weight?: number;
     totalPrice?: number;
     paymentStatus?: string;
@@ -36,6 +38,7 @@ export default function ScanClient({
   transactionId: propTransactionId,
   currentStatus: propCurrentStatus,
   serviceType: propServiceType,
+  unit: propUnit,
   customerName: propCustomerName,
   customerPhone: propCustomerPhone,
   invoiceNumber: propInvoiceNumber,
@@ -47,6 +50,8 @@ export default function ScanClient({
   const id = transaction?.id || propTransactionId || '';
   const status = transaction?.status || propCurrentStatus || ('ANTREAN' as LaundryStatus);
   const service = transaction?.serviceType || propServiceType || '';
+  const unit = transaction?.unit || propUnit || 'kg';
+  const workflow = getServiceWorkflowType(service, unit);
   const custName = transaction?.customer?.name || propCustomerName || 'Pelanggan';
   const custPhone = transaction?.customer?.phone || propCustomerPhone || '';
   const invoice = transaction?.invoiceNumber || propInvoiceNumber || '';
@@ -54,12 +59,8 @@ export default function ScanClient({
   const getNextStatusInfo = (status: LaundryStatus) => {
     let nextStatus: LaundryStatus | null = null;
     let actionText = '';
-    
-    const typeLower = service.toLowerCase();
-    const isSetrikaSaja = typeLower.includes('setrika saja') || typeLower.includes('hanya setrika');
-    const isLipat = typeLower.includes('lipat');
 
-    if (isSetrikaSaja && status === 'ANTREAN') {
+    if (workflow === 'iron_only' && status === 'ANTREAN') {
       nextStatus = 'DISETRIKA';
       actionText = 'Mulai Setrika';
     } else {
@@ -70,8 +71,10 @@ export default function ScanClient({
           break;
         case 'DICUCI': 
           nextStatus = 'DISETRIKA';
-          if (isLipat) {
+          if (workflow === 'fold') {
             actionText = 'Lanjut Lipat';
+          } else if (workflow === 'piece_wash') {
+            actionText = 'Lanjut Pengemasan';
           } else {
             actionText = 'Lanjut Setrika';
           }
@@ -101,7 +104,12 @@ export default function ScanClient({
     switch (status) {
       case 'ANTREAN': return 'Menunggu Antrean';
       case 'DICUCI': return 'Sedang Dicuci';
-      case 'DISETRIKA': return service.toLowerCase().includes('lipat') ? 'Sedang Dilipat' : 'Sedang Disetrika';
+      case 'DISETRIKA':
+        return workflow === 'fold'
+          ? 'Sedang Dilipat'
+          : workflow === 'piece_wash'
+            ? 'Sedang Dikemas'
+            : 'Sedang Disetrika';
       case 'SIAP_DIAMBIL': return 'Siap Diambil';
       case 'SELESAI': return 'Selesai';
       default: return status;

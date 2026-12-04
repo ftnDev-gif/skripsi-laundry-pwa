@@ -7,6 +7,7 @@ export function middleware(request: NextRequest) {
 
   const isPublicPath = path.startsWith('/tracking') || 
                        path.startsWith('/transactions/receipt') ||
+                       path.startsWith('/api/uploads') ||
                        path === '/login';
 
   // Biarkan aset statis lolos
@@ -39,9 +40,9 @@ export function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * Mengecualikan API, Next.js static, images, favicon dll
+     * Mengecualikan API, Next.js static, PWA manifest, service worker, images, favicon dll
      */
-    '/((?!_next/static|_next/image|favicon.ico|manifest.json|icon-*|apple-icon|images/).*)',
+    '/((?!_next/static|_next/image|favicon.ico|manifest.json|manifest.webmanifest|sw.js|icon-*|apple-icon|images/).*)',
   ],
 };
 

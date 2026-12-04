@@ -12,12 +12,23 @@ import {
   QrCode,
   LogOut,
   Receipt,
-  MessageCircle
+  MessageCircle,
+  Camera,
+  Eye,
+  MonitorSmartphone,
+  Users
 } from 'lucide-react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
-import { LaundryStatus, mapOrderToTransactionView } from '@/lib/orderMapper';
+import {
+  LaundryStatus,
+  formatWeightNumber,
+  getServiceWorkflowType,
+  mapOrderToTransactionView,
+  roundWeight,
+} from '@/lib/orderMapper';
 import UpdateStatusButton from '@/components/UpdateStatusButton';
+import DashboardOrderSearch from '@/components/DashboardOrderSearch';
 import { logoutKasir } from '@/actions/auth';
 import { generatePickupMessage, createWhatsAppUrl } from '@/lib/whatsappTemplate';
 
@@ -53,8 +64,17 @@ export default async function DashboardPage() {
   });
   const activeTransactions = rawActiveOrders.map((order: any) => mapOrderToTransactionView(order));
 
-  const totalActiveWeight = activeTransactions.reduce((acc: number, curr: any) => acc + curr.weight, 0);
-  const totalActiveIncome = activeTransactions.reduce((acc: number, curr: any) => acc + curr.totalPrice, 0);
+  const totalActiveKg = roundWeight(
+    activeTransactions.reduce((acc: number, curr: any) => acc + (curr.kgWeight || 0), 0)
+  );
+  const totalActivePcs = activeTransactions.reduce(
+    (acc: number, curr: any) => acc + (curr.pcsCount || 0),
+    0
+  );
+  const totalActiveIncome = activeTransactions.reduce(
+    (acc: number, curr: any) => acc + curr.totalPrice,
+    0
+  );
 
   // Format currency
   const formatCurrency = (amount: number) => {
@@ -73,7 +93,8 @@ export default async function DashboardPage() {
   }).format(new Date());
 
   // Helper untuk tampilan status
-  const getStatusDisplay = (status: LaundryStatus, serviceType: string) => {
+  const getStatusDisplay = (status: LaundryStatus, serviceType: string, unit?: string) => {
+    const workflow = getServiceWorkflowType(serviceType, unit);
     let result = {
       icon: <FileText className="h-6 w-6 text-slate-500" />,
       bgIcon: 'bg-slate-100',
@@ -98,28 +119,32 @@ export default async function DashboardPage() {
           bgIcon: 'bg-amber-50',
           badgeText: 'Menunggu',
           badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
-          actionText: 'Mulai Cuci'
+          actionText: workflow === 'iron_only' ? 'Mulai Setrika' : 'Mulai Cuci'
         };
-        // Trik Re-mapping untuk Setrika Saja
-        if (serviceType.includes('Setrika Saja')) {
-          result.actionText = 'Mulai Setrika';
-        }
         break;
       case 'DICUCI':
       case 'DISETRIKA':
         result = {
           icon: <Clock className="h-6 w-6 text-indigo-600" />,
           bgIcon: 'bg-indigo-50',
-          badgeText: status === 'DICUCI' ? 'Sedang Dicuci' : 'Sedang Disetrika',
+          badgeText:
+            status === 'DICUCI'
+              ? 'Sedang Dicuci'
+              : workflow === 'fold'
+                ? 'Sedang Dilipat'
+                : workflow === 'piece_wash'
+                  ? 'Sedang Dikemas'
+                  : 'Sedang Disetrika',
           badgeClass: 'bg-indigo-50 text-indigo-700 border border-indigo-200',
-          actionText: 'Tandai Selesai'
+          actionText:
+            status === 'DICUCI'
+              ? workflow === 'fold'
+                ? 'Lanjut Lipat'
+                : workflow === 'piece_wash'
+                  ? 'Lanjut Kemas'
+                  : 'Lanjut Setrika'
+              : 'Siap Diambil'
         };
-        
-        // Trik Re-mapping untuk Cuci Lipat
-        if (status === 'DISETRIKA' && serviceType.includes('Lipat')) {
-          result.badgeText = 'Sedang Dilipat';
-          result.actionText = 'Selesai Dilipat';
-        }
         break;
       case 'SIAP_DIAMBIL':
         result = {
@@ -184,7 +209,20 @@ export default async function DashboardPage() {
                 <span className="text-xs font-medium text-blue-100">Aktif</span>
               </div>
               <div>
-                <h3 className="text-2xl font-bold mb-0.5">{totalActiveWeight} Kg</h3>
+                {totalActiveKg > 0 || totalActivePcs === 0 ? (
+                  <h3 className="text-2xl font-bold mb-0.5 leading-tight">
+                    {formatWeightNumber(totalActiveKg)} Kg
+                  </h3>
+                ) : (
+                  <h3 className="text-2xl font-bold mb-0.5 leading-tight">
+                    {totalActivePcs} Pcs
+                  </h3>
+                )}
+                {totalActiveKg > 0 && totalActivePcs > 0 && (
+                  <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold text-white">
+                    + {totalActivePcs} Pcs Satuan
+                  </span>
+                )}
                 <p className="text-sm text-blue-100">Cucian diproses</p>
               </div>
             </div>
@@ -219,25 +257,48 @@ export default async function DashboardPage() {
             <div className="grid grid-cols-2 gap-3">
               <Link 
                 href="/scan"
-                className="flex flex-col items-center justify-center p-4 bg-slate-50 rounded-2xl border border-slate-200 text-slate-700 shadow-sm active:scale-[0.98] transition-all hover:bg-slate-100"
+                className="flex items-center gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-slate-700 shadow-sm active:scale-[0.98] transition-all hover:bg-slate-100"
               >
-                <div className="h-10 w-10 bg-white rounded-full flex items-center justify-center mb-2 shadow-sm border border-slate-100">
+                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-100">
                   <QrCode className="h-5 w-5 text-slate-600" />
                 </div>
-                <span className="text-[11px] font-semibold text-center">Scan QR<br/>Keranjang</span>
+                <span className="text-xs font-semibold leading-tight">Scan QR<br/>Keranjang</span>
+              </Link>
+
+              <Link 
+                href="/customers"
+                className="flex items-center gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-slate-700 shadow-sm active:scale-[0.98] transition-all hover:bg-slate-100"
+              >
+                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-100">
+                  <Users className="h-5 w-5 text-blue-600" />
+                </div>
+                <span className="text-xs font-semibold leading-tight">Data<br/>Pelanggan</span>
+              </Link>
+
+              <Link 
+                href="/qr-meja"
+                className="flex items-center gap-3 p-3.5 bg-blue-50/70 rounded-2xl border border-blue-200/80 text-blue-700 shadow-sm active:scale-[0.98] transition-all hover:bg-blue-50"
+              >
+                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-blue-100">
+                  <MonitorSmartphone className="h-5 w-5 text-blue-600" />
+                </div>
+                <span className="text-xs font-semibold leading-tight">QR Meja<br/>Pelanggan</span>
               </Link>
               
               <Link 
                 href="/reports"
-                className="flex flex-col items-center justify-center p-4 bg-slate-50 rounded-2xl border border-slate-200 text-slate-700 shadow-sm active:scale-[0.98] transition-all hover:bg-slate-100"
+                className="flex items-center gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-slate-700 shadow-sm active:scale-[0.98] transition-all hover:bg-slate-100"
               >
-                <div className="h-10 w-10 bg-white rounded-full flex items-center justify-center mb-2 shadow-sm border border-slate-100">
+                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-100">
                   <FileText className="h-5 w-5 text-slate-600" />
                 </div>
-                <span className="text-[11px] font-semibold text-center">Laporan &<br/>Kasbon</span>
+                <span className="text-xs font-semibold leading-tight">Laporan &amp;<br/>Kasbon</span>
               </Link>
             </div>
           </div>
+
+          {/* Pencarian Pesanan Berbasis Nomor HP / Nama / Invoice */}
+          <DashboardOrderSearch />
 
           {/* Activity Section */}
           <section className="pt-2">
@@ -278,22 +339,29 @@ export default async function DashboardPage() {
             ) : (
               <div className="space-y-4">
                 {transactions.map((tx: any) => {
-                  const display = getStatusDisplay(tx.status, tx.serviceType);
+                  const display = getStatusDisplay(tx.status, tx.serviceType, tx.unit);
                   return (
                     <div key={tx.id} className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm space-y-3">
                       {/* Header Kartu */}
                       <div className="flex justify-between items-start gap-3">
                         <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                          <Link href={`/transactions/receipt?id=${tx.id}`} className="flex-none">
+                          <Link href={`/scan/${tx.invoiceNumber}`} className="flex-none">
                             <div className={`flex h-11 w-11 items-center justify-center rounded-full ${display.bgIcon} hover:opacity-80 transition-opacity`}>
                               {display.icon}
                             </div>
                           </Link>
                           <div className="min-w-0 flex-1">
-                            <Link href={`/transactions/receipt?id=${tx.id}`} className="hover:underline">
+                            <Link href={`/scan/${tx.invoiceNumber}`} className="hover:underline">
                               <h4 className="font-semibold text-slate-900 truncate">{tx.customer.name}</h4>
                             </Link>
-                            <span className="text-xs text-slate-400 block mt-0.5">{formatTime(tx.createdAt)}</span>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="text-xs text-slate-400">{formatTime(tx.createdAt)}</span>
+                              {tx.basketPhoto && (
+                                <span className="inline-flex items-center text-blue-500" title="Memiliki foto keranjang">
+                                  <Camera className="h-3 w-3" />
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                         <span className={`inline-flex items-center px-2.5 py-0.5 text-xs font-semibold rounded-full shrink-0 ${display.badgeClass}`}>
@@ -307,7 +375,7 @@ export default async function DashboardPage() {
                           <Link href={`/transactions/receipt?id=${tx.id}`} className="text-blue-600 font-medium hover:underline">
                             {tx.invoiceNumber}
                           </Link>
-                          {' '}&bull; {tx.weight} Kg &bull; {tx.serviceType}
+                          {' '}&bull; {tx.quantityLabel} &bull; {tx.serviceType}
                         </p>
                       </div>
 
@@ -323,7 +391,7 @@ export default async function DashboardPage() {
                           />
                         </div>
 
-                        {/* Sisi Kanan: Aksi WA Kondisional & Nota Digital */}
+                        {/* Sisi Kanan: Aksi WA Kondisional, Detail Pesanan & Nota Digital */}
                         <div className="flex items-center gap-1.5">
                           {tx.status === 'SIAP_DIAMBIL' && tx.customer.phone && (
                             <a
@@ -339,6 +407,13 @@ export default async function DashboardPage() {
                               <MessageCircle className="h-4 w-4" />
                             </a>
                           )}
+                          <Link 
+                            href={`/scan/${tx.invoiceNumber}`} 
+                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors flex items-center justify-center"
+                            title="Kelola Detail Pesanan"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Link>
                           <Link 
                             href={`/transactions/receipt?id=${tx.id}`} 
                             className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors flex items-center justify-center"

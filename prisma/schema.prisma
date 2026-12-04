@@ -49,6 +49,7 @@ model Order {
   paymentStatus           String            @default("unpaid") @map("payment_status") @db.VarChar(20) // unpaid / paid
   orderStatus             String            @default("antre") @map("order_status") @db.VarChar(30) // antre, dicuci, disetrika, siap_diambil, selesai
   qrCodePath              String?           @map("qr_code_path") @db.VarChar(255)
+  basket_photo            String?           @map("basket_photo") @db.Text // URL/path foto keranjang pakaian
   entryDate               DateTime          @default(now()) @map("entry_date")
   estimatedCompletionDate DateTime?         @map("estimated_completion_date")
   pickedUpAt              DateTime?         @map("picked_up_at")

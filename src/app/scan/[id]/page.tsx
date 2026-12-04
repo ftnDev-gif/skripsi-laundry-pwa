@@ -3,18 +3,19 @@ import FooterBrand from '@/components/FooterBrand';
 import { prisma } from '@/lib/prisma';
 import { mapOrderToTransactionView } from '@/lib/orderMapper';
 import Link from 'next/link';
-import { ArrowLeft, ScanLine, Receipt, FileText } from 'lucide-react';
+import { ArrowLeft, ScanLine, Receipt, FileText, Printer } from 'lucide-react';
 import ScanClient from './ScanClient';
 import TrackingStepper from '@/components/TrackingStepper';
+import OrderConditionCard from '@/components/OrderConditionCard';
 
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
-  params: Promise<{ id: string }> | { id: string };
+  params: Promise<{ id: string }>;
 }
 
 export default async function ScanManagePage({ params }: PageProps) {
-  const resolvedParams = await Promise.resolve(params);
+  const resolvedParams = await params;
   const idOrInvoice = resolvedParams.id;
   const numericId = Number(idOrInvoice);
 
@@ -125,22 +126,52 @@ export default async function ScanManagePage({ params }: PageProps) {
               <span>No. HP / WhatsApp</span>
               <span className="font-semibold text-white">{transaction.customer.phone}</span>
             </div>
+            {transaction.customer.address && (
+              <div className="flex justify-between items-start gap-4 text-blue-100">
+                <span className="shrink-0">Alamat</span>
+                <span className="font-semibold text-white text-right leading-snug">
+                  {transaction.customer.address}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between text-blue-100">
               <span>Layanan</span>
               <span className="font-semibold text-white">{transaction.serviceType}</span>
             </div>
             <div className="flex justify-between text-blue-100">
-              <span>Berat / Tagihan</span>
+              <span>{transaction.unit === 'pcs' ? 'Jumlah / Tagihan' : 'Berat / Tagihan'}</span>
               <span className="font-semibold text-white">
-                {transaction.weight} Kg &middot; {formatCurrency(transaction.totalPrice)}
+                {transaction.quantityLabel} &middot; {formatCurrency(transaction.totalPrice)}
               </span>
             </div>
+            {transaction.estimatedCompletionDate && (
+              <div className="flex justify-between text-blue-100">
+                <span>Estimasi Selesai</span>
+                <span className="font-semibold text-white">
+                  {new Intl.DateTimeFormat('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }).format(new Date(transaction.estimatedCompletionDate))}{' '}
+                  WIB
+                </span>
+              </div>
+            )}
           </div>
         </div>
+
+        {/* Foto Keranjang & Catatan Fisik Pakaian (tampil jika diisi) */}
+        <OrderConditionCard
+          basketPhoto={transaction.basketPhoto}
+          notes={transaction.notes}
+          title="Foto Keranjang & Catatan Pakaian"
+        />
 
         {/* Garis Tracking Stepper Tahapan Cucian */}
         <TrackingStepper
           serviceType={transaction.serviceType}
+          unit={transaction.unit}
           status={transaction.status}
         />
 
@@ -149,6 +180,7 @@ export default async function ScanManagePage({ params }: PageProps) {
           transactionId={transaction.id}
           currentStatus={transaction.status}
           serviceType={transaction.serviceType}
+          unit={transaction.unit}
           customerName={transaction.customer.name}
           customerPhone={transaction.customer.phone}
           invoiceNumber={transaction.invoiceNumber}
@@ -157,6 +189,15 @@ export default async function ScanManagePage({ params }: PageProps) {
 
         {/* Aksi Tambahan */}
         <div className="flex flex-col items-center gap-3 pt-1">
+          <Link
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-white border border-slate-200 text-slate-700 rounded-2xl text-sm font-semibold hover:bg-slate-50 transition-colors shadow-xs"
+            href={`/transactions/receipt?invoice=${transaction.invoiceNumber}&autoprint=1`}
+            target="_blank"
+          >
+            <Printer className="w-4 h-4 text-blue-600" />
+            Cetak Struk Thermal 58mm (Opsional)
+          </Link>
+
           <Link 
             className="w-full flex items-center justify-center gap-2 py-3.5 bg-slate-100 text-slate-700 rounded-2xl text-sm font-semibold hover:bg-slate-200 transition-colors" 
             href="/scan"

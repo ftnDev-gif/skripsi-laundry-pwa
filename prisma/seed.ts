@@ -9,6 +9,54 @@ const prisma = new PrismaClient() as PrismaClient & {
   notificationLog: any;
 };
 
+export const DEFAULT_SERVICE_CATALOG = [
+  // 1. Layanan Kiloan Reguler
+  {
+    name: 'Cuci & Setrika (Komplit)',
+    unit: 'kg',
+    price: 6000,
+    estimatedDurationHours: 48,
+  },
+  {
+    name: 'Cuci Lipat (Cuci Saja)',
+    unit: 'kg',
+    price: 4000,
+    estimatedDurationHours: 48,
+  },
+  {
+    name: 'Setrika Saja',
+    unit: 'kg',
+    price: 3000,
+    estimatedDurationHours: 24,
+  },
+  // 2. Layanan Kilat / One Day Service
+  {
+    name: 'Cuci & Setrika Kilat (One Day)',
+    unit: 'kg',
+    price: 10000,
+    estimatedDurationHours: 24,
+  },
+  // 3. Layanan Satuan (Pcs)
+  {
+    name: 'Cuci Selimut',
+    unit: 'pcs',
+    price: 15000,
+    estimatedDurationHours: 48,
+  },
+  {
+    name: 'Cuci Bed Cover',
+    unit: 'pcs',
+    price: 25000,
+    estimatedDurationHours: 72,
+  },
+  {
+    name: 'Cuci Boneka',
+    unit: 'pcs',
+    price: 15000,
+    estimatedDurationHours: 48,
+  },
+];
+
 async function main() {
   // 1. Akun Kasir Default (users)
   const user = await prisma.user.upsert({
@@ -22,35 +70,21 @@ async function main() {
     },
   });
 
-  // 2. Data Layanan Standar (services)
-  const defaultServices = [
-    {
-      name: 'Cuci & Setrika (Komplit)',
-      unit: 'kg',
-      price: 6000,
-      estimatedDurationHours: 24,
-    },
-    {
-      name: 'Cuci Lipat (Cuci Saja)',
-      unit: 'kg',
-      price: 4000,
-      estimatedDurationHours: 24,
-    },
-    {
-      name: 'Setrika Saja',
-      unit: 'kg',
-      price: 3000,
-      estimatedDurationHours: 24,
-    },
-  ];
-
+  // 2. Data Layanan Lengkap (Kiloan Reguler, Kilat / One Day Service, & Satuan)
   const seededServices: Array<{ id: number; name: string; unit: string; price: any }> = [];
-  for (const svc of defaultServices) {
+  for (const svc of DEFAULT_SERVICE_CATALOG) {
     const existing = await prisma.service.findFirst({
       where: { name: svc.name },
     });
     if (existing) {
-      seededServices.push(existing);
+      const updated = await prisma.service.update({
+        where: { id: existing.id },
+        data: {
+          unit: svc.unit,
+          estimatedDurationHours: svc.estimatedDurationHours,
+        },
+      });
+      seededServices.push(updated);
     } else {
       const created = await prisma.service.create({ data: svc });
       seededServices.push(created);
@@ -120,7 +154,7 @@ async function main() {
     console.log(`Sampel order dibuat: ${order.invoiceCode} oleh ${user.name}`);
   }
 
-  console.log('Database seeding 6 tabel berhasil diselesaikan!');
+  console.log(`Database seeding berhasil (${seededServices.length} jenis layanan tersedia)!`);
 }
 
 main()

@@ -8,6 +8,7 @@ export interface ReceiptMessageParams {
   invoiceNumber: string;
   serviceType: string;
   weight: number;
+  unit?: string;
   totalPrice: number | string;
   trackingUrl: string;
   paymentStatus?: string;
@@ -34,6 +35,7 @@ export function generateReceiptMessage(
   let invoiceNumber = '';
   let serviceType = 'Cuci';
   let weight = 0;
+  let unit = 'kg';
   let totalPrice: number | string = 0;
   let trackingUrl = '';
   let paymentStatus: string | undefined = undefined;
@@ -43,6 +45,7 @@ export function generateReceiptMessage(
     invoiceNumber = dataOrFirstParam.invoiceNumber || '';
     serviceType = dataOrFirstParam.serviceType || 'Cuci';
     weight = dataOrFirstParam.weight ?? 0;
+    unit = dataOrFirstParam.unit || 'kg';
     totalPrice = dataOrFirstParam.totalPrice ?? 0;
     trackingUrl = dataOrFirstParam.trackingUrl || '';
     paymentStatus = dataOrFirstParam.paymentStatus;
@@ -66,6 +69,14 @@ export function generateReceiptMessage(
     }
   }
 
+  const normalizedUnit = (unit || 'kg').toLowerCase() === 'pcs' ? 'Pcs' : 'Kg';
+  const formattedQty =
+    normalizedUnit === 'Pcs'
+      ? String(Math.round(weight))
+      : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(
+          Math.round((weight + Number.EPSILON) * 10) / 10
+        );
+
   const formattedTotal =
     typeof totalPrice === 'number'
       ? new Intl.NumberFormat('id-ID').format(totalPrice)
@@ -76,7 +87,7 @@ export function generateReceiptMessage(
   return `Halo *${customerName}*, terima kasih telah mencuci di *Sayangan Laundry*!
 
 *Nomor Resi:* ${invoiceNumber}
-*Layanan:* ${serviceType} (${weight} Kg)
+*Layanan:* ${serviceType} (${formattedQty} ${normalizedUnit})
 *Total Tagihan:* Rp ${formattedTotal}${paymentText}
 
 Lacak status cucian Anda melalui tautan berikut:
