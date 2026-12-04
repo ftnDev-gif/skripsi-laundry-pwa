@@ -91,16 +91,17 @@ export default function DashboardOrderSearch() {
   };
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-3.5">
       <div>
-        <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase mb-1">
+        <p className="text-xs font-bold tracking-wider text-slate-600 uppercase mb-1.5">
           Cari Cepat Tanpa Scan QR
         </p>
-        <form onSubmit={handleSearch} className="flex gap-2">
-          <div className="relative flex-1">
-            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-              <Search className="h-4 w-4 text-slate-400" />
-            </div>
+        <form onSubmit={handleSearch} className="flex gap-2.5">
+          <div className="relative flex-1 flex items-center">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500"
+            />
             <input
               type="text"
               value={query}
@@ -111,64 +112,65 @@ export default function DashboardOrderSearch() {
                 }
               }}
               placeholder="No. HP (08...), nama, atau resi..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white py-3 pl-10 pr-9 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition-colors"
+              style={{ paddingLeft: '3rem' }}
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white py-3.5 pl-12 pr-10 text-base text-slate-900 placeholder:text-slate-500 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors"
             />
             {query && (
               <button
                 type="button"
                 onClick={handleClear}
                 aria-label="Hapus pencarian"
-                className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200/70"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             )}
           </div>
           <button
             type="submit"
             disabled={isPending || query.trim().length < 2}
-            className="px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs transition-colors disabled:opacity-50 shrink-0 flex items-center justify-center"
+            className="min-h-12 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-base font-bold shadow-xs transition-colors disabled:opacity-50 shrink-0 flex items-center justify-center"
           >
-            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cari'}
+            {isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Cari'}
           </button>
         </form>
       </div>
 
       {/* Hasil Pencarian Pesanan Kasir */}
       {results !== null && (
-        <div className="rounded-3xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2.5">
+        <div className="rounded-3xl bg-slate-50 border border-slate-200 p-4 space-y-3">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-slate-600">
+            <span className="text-sm font-bold text-slate-800">
               Hasil Pencarian ({results.length})
             </span>
             <button
               type="button"
               onClick={handleClear}
-              className="text-xs font-semibold text-blue-600 hover:underline"
+              className="min-h-9 px-3 rounded-lg text-sm font-bold text-blue-700 hover:bg-blue-50"
             >
               Tutup
             </button>
           </div>
 
           {results.length === 0 ? (
-            <p className="text-xs text-slate-500 text-center py-4">
+            <p className="text-sm font-medium text-slate-600 text-center py-4">
               Pesanan dengan kata kunci &quot;{query}&quot; tidak ditemukan.
             </p>
           ) : (
-            <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-0.5">
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-0.5">
               {results.map((order) => {
                 const badge = formatStatusLabel(order.status, order.serviceType, order.unit);
                 return (
                   <div
                     key={order.id}
-                    className="rounded-2xl bg-white border border-slate-200/80 p-3 shadow-xs space-y-2.5"
+                    className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs space-y-3"
                   >
                     <div className="flex items-start gap-3">
                       {order.basketPhoto ? (
                         <button
                           type="button"
                           onClick={() => setPreviewOrder(order)}
-                          className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 group"
+                          className="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-300 bg-slate-100 shrink-0 group"
                           title="Perbesar foto keranjang"
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -182,33 +184,33 @@ export default function DashboardOrderSearch() {
                           </div>
                         </button>
                       ) : (
-                        <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
-                          <Camera className="w-5 h-5" />
+                        <div className="w-14 h-14 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200">
+                          <Camera className="w-6 h-6" />
                         </div>
                       )}
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <h4 className="font-bold text-slate-900 text-sm truncate">
+                          <h4 className="font-bold text-slate-900 text-base truncate">
                             {order.customer.name}
                           </h4>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${badge.cls}`}
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-bold border shrink-0 ${badge.cls}`}
                           >
                             {badge.text}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500 truncate mt-0.5">
+                        <p className="text-sm font-medium text-slate-700 truncate mt-0.5">
                           {order.customer.phone}
                         </p>
-                        <p className="text-xs text-slate-600 mt-1 truncate">
-                          <span className="font-semibold text-blue-600">{order.invoiceNumber}</span>{' '}
+                        <p className="text-sm text-slate-800 mt-1 truncate">
+                          <span className="font-bold text-blue-700">{order.invoiceNumber}</span>{' '}
                           · {order.quantityLabel} ·{' '}
                           <span
                             className={
                               order.paymentStatus === 'KASBON'
-                                ? 'text-amber-600 font-semibold'
-                                : 'text-emerald-600 font-semibold'
+                                ? 'text-amber-800 font-bold'
+                                : 'text-emerald-800 font-bold'
                             }
                           >
                             {order.paymentStatus === 'KASBON' ? 'Kasbon' : 'Lunas'}
@@ -218,25 +220,25 @@ export default function DashboardOrderSearch() {
                     </div>
 
                     {order.notes && (
-                      <div className="flex items-start gap-1.5 text-[11px] text-slate-600 bg-slate-50 rounded-xl px-2.5 py-1.5 border border-slate-100">
-                        <FileText className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />
+                      <div className="flex items-start gap-2 text-sm text-slate-700 bg-slate-50 rounded-xl px-3 py-2 border border-slate-200">
+                        <FileText className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                         <span className="line-clamp-2">{order.notes}</span>
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
+                    <div className="flex items-center gap-2.5 pt-1 border-t border-slate-100">
                       <Link
                         href={`/scan/${order.invoiceNumber}`}
-                        className="flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                        className="min-h-12 flex-1 py-2.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <Eye className="w-3.5 h-3.5" />
+                        <Eye className="w-4 h-4" />
                         <span>Kelola &amp; Cocokkan</span>
                       </Link>
                       <Link
                         href={`/transactions/receipt?invoice=${order.invoiceNumber}`}
-                        className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+                        className="min-h-12 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <Receipt className="w-3.5 h-3.5" />
+                        <Receipt className="w-4 h-4" />
                         <span>Nota</span>
                       </Link>
                     </div>

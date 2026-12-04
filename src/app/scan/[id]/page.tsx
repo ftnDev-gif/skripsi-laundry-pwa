@@ -117,37 +117,39 @@ export default async function ScanManagePage({ params }: PageProps) {
             </span>
           </div>
 
-          <div className="space-y-2 border-t border-blue-500/40 pt-3 text-sm">
-            <div className="flex justify-between text-blue-100">
-              <span>Pelanggan</span>
-              <span className="font-semibold text-white">{transaction.customer.name}</span>
+          <div className="space-y-2.5 border-t border-blue-400/50 pt-3.5 text-base">
+            <div className="flex justify-between gap-3 text-blue-100">
+              <span className="shrink-0">Pelanggan</span>
+              <span className="font-bold text-white text-right">{transaction.customer.name}</span>
             </div>
-            <div className="flex justify-between text-blue-100">
-              <span>No. HP / WhatsApp</span>
-              <span className="font-semibold text-white">{transaction.customer.phone}</span>
+            <div className="flex justify-between gap-3 text-blue-100">
+              <span className="shrink-0">No. HP</span>
+              <span className="font-bold text-white text-right">{transaction.customer.phone}</span>
             </div>
             {transaction.customer.address && (
               <div className="flex justify-between items-start gap-4 text-blue-100">
                 <span className="shrink-0">Alamat</span>
-                <span className="font-semibold text-white text-right leading-snug">
+                <span className="font-semibold text-white text-right leading-snug text-sm">
                   {transaction.customer.address}
                 </span>
               </div>
             )}
-            <div className="flex justify-between text-blue-100">
-              <span>Layanan</span>
-              <span className="font-semibold text-white">{transaction.serviceType}</span>
+            <div className="flex justify-between gap-3 text-blue-100">
+              <span className="shrink-0">Layanan</span>
+              <span className="font-bold text-white text-right">{transaction.serviceType}</span>
             </div>
-            <div className="flex justify-between text-blue-100">
-              <span>{transaction.unit === 'pcs' ? 'Jumlah / Tagihan' : 'Berat / Tagihan'}</span>
-              <span className="font-semibold text-white">
+            <div className="flex justify-between gap-3 text-blue-100">
+              <span className="shrink-0">
+                {transaction.unit === 'pcs' ? 'Jumlah / Total' : 'Berat / Total'}
+              </span>
+              <span className="font-bold text-white text-right">
                 {transaction.quantityLabel} &middot; {formatCurrency(transaction.totalPrice)}
               </span>
             </div>
             {transaction.estimatedCompletionDate && (
-              <div className="flex justify-between text-blue-100">
-                <span>Estimasi Selesai</span>
-                <span className="font-semibold text-white">
+              <div className="flex justify-between gap-3 text-blue-100 text-sm">
+                <span className="shrink-0">Estimasi Selesai</span>
+                <span className="font-semibold text-white text-right">
                   {new Intl.DateTimeFormat('id-ID', {
                     day: 'numeric',
                     month: 'short',
@@ -188,30 +190,30 @@ export default async function ScanManagePage({ params }: PageProps) {
         />
 
         {/* Aksi Tambahan */}
-        <div className="flex flex-col items-center gap-3 pt-1">
+        <div className="flex flex-col items-center gap-3.5 pt-1">
           <Link
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-white border border-slate-200 text-slate-700 rounded-2xl text-sm font-semibold hover:bg-slate-50 transition-colors shadow-xs"
+            className="min-h-12 w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-white border-2 border-slate-300 text-slate-900 rounded-2xl text-base font-bold hover:bg-slate-50 transition-colors shadow-xs"
             href={`/transactions/receipt?invoice=${transaction.invoiceNumber}&autoprint=1`}
             target="_blank"
           >
-            <Printer className="w-4 h-4 text-blue-600" />
+            <Printer className="w-5 h-5 text-blue-600" />
             Cetak Struk Thermal 58mm (Opsional)
           </Link>
 
           <Link 
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-slate-100 text-slate-700 rounded-2xl text-sm font-semibold hover:bg-slate-200 transition-colors" 
+            className="min-h-12 w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-slate-100 border border-slate-200 text-slate-800 rounded-2xl text-base font-bold hover:bg-slate-200 transition-colors" 
             href="/scan"
           >
-            <ScanLine className="w-4 h-4"/>
+            <ScanLine className="w-5 h-5"/>
             Pindai Keranjang Lain
           </Link>
 
           <Link 
-            className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline font-medium py-1 transition-colors" 
+            className="min-h-12 w-full inline-flex items-center justify-center gap-2 text-base text-blue-700 hover:bg-blue-50 rounded-2xl font-bold py-2.5 transition-colors" 
             href={`/transactions/receipt?invoice=${transaction.invoiceNumber}`}
             target="_blank"
           >
-            <Receipt className="w-4 h-4"/>
+            <Receipt className="w-5 h-5"/>
             Lihat Nota Digital
           </Link>
         </div>

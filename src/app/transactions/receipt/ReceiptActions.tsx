@@ -59,12 +59,12 @@ export default function ReceiptActions({
   const waLink = createWhatsAppUrl(customerPhone, waMessage);
 
   return (
-    <div className="space-y-3 print:hidden">
+    <div className="space-y-3.5 print:hidden">
       <a
         href={waLink}
         target="_blank"
         rel="noopener noreferrer"
-        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-4 px-4 rounded-2xl flex items-center justify-center transition-colors shadow-sm text-base"
+        className="min-h-14 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 px-4 rounded-2xl flex items-center justify-center transition-colors shadow-sm text-base"
       >
         <MessageCircle className="w-5 h-5 mr-2" />
         Kirim Ulang Nota via WhatsApp
@@ -73,7 +73,7 @@ export default function ReceiptActions({
       <button
         type="button"
         onClick={handlePrint}
-        className="w-full bg-white hover:bg-slate-50 text-slate-800 border-2 border-slate-200 font-semibold py-3.5 px-4 rounded-2xl flex items-center justify-center transition-colors shadow-xs text-sm"
+        className="min-h-12 w-full bg-white hover:bg-slate-50 text-slate-900 border-2 border-slate-300 font-bold py-3.5 px-4 rounded-2xl flex items-center justify-center transition-colors shadow-xs text-base"
       >
         <Printer className="w-5 h-5 mr-2 text-blue-600" />
         Cetak Struk Thermal 58mm (Opsional)
@@ -82,25 +82,25 @@ export default function ReceiptActions({
       <div className="grid grid-cols-2 gap-3">
         <Link
           href={`/scan/${invoiceNumber}`}
-          className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold py-3.5 px-3 rounded-2xl flex items-center justify-center text-sm transition-colors"
+          className="min-h-12 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-bold py-3.5 px-3 rounded-2xl flex items-center justify-center text-base transition-colors"
         >
-          <ClipboardList className="w-4 h-4 mr-1.5" />
-          Kelola Pesanan
+          <ClipboardList className="w-5 h-5 mr-1.5" />
+          Kelola
         </Link>
         <Link
           href="/transactions/new"
-          className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold py-3.5 px-3 rounded-2xl flex items-center justify-center text-sm transition-colors"
+          className="min-h-12 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold py-3.5 px-3 rounded-2xl flex items-center justify-center text-base transition-colors"
         >
-          <Plus className="w-4 h-4 mr-1.5" />
+          <Plus className="w-5 h-5 mr-1.5" />
           Transaksi Baru
         </Link>
       </div>
 
       <Link
         href="/dashboard"
-        className="w-full text-slate-600 hover:text-slate-800 font-semibold py-3 px-4 rounded-2xl flex items-center justify-center transition-colors text-sm"
+        className="min-h-12 w-full text-slate-700 hover:text-slate-900 hover:bg-slate-100 font-bold py-3 px-4 rounded-2xl flex items-center justify-center transition-colors text-base"
       >
-        <ArrowLeft className="w-4 h-4 mr-2" />
+        <ArrowLeft className="w-5 h-5 mr-2" />
         Kembali ke Dashboard
       </Link>
     </div>

@@ -55,11 +55,11 @@ export default function UpdateStatusButton({
     <button 
       onClick={handleUpdate}
       disabled={isPending}
-      className="border-2 border-blue-600 text-blue-600 font-semibold bg-white rounded-lg px-3.5 py-1.5 text-xs md:text-sm hover:bg-blue-50 transition-colors disabled:opacity-50 flex items-center justify-center shrink-0"
+      className="min-h-12 w-full border-2 border-blue-600 text-blue-700 font-bold bg-white rounded-xl px-4 py-2.5 text-base hover:bg-blue-50 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center shrink-0"
     >
       {isPending ? (
-        <span className="flex items-center space-x-1.5">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        <span className="flex items-center space-x-2">
+          <Loader2 className="h-4 w-4 animate-spin" />
           <span>Memproses...</span>
         </span>
       ) : (

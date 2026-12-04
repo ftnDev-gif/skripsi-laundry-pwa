@@ -207,16 +207,16 @@ export default function ReportClient({ transactions }: { transactions: ReportTra
         </div>
 
         {/* Filter Tab */}
-        <div className="flex p-1 bg-slate-50 rounded-2xl border border-slate-100 print:hidden">
+        <div className="flex p-1.5 bg-slate-100 rounded-2xl border border-slate-200 gap-1 print:hidden">
           {(['Hari Ini', 'Minggu Ini', 'Bulan Ini'] as TimeFilter[]).map((filter) => (
             <button
               key={filter}
               type="button"
               onClick={() => setTimeFilter(filter)}
-              className={`flex-1 py-2.5 text-sm rounded-xl transition-colors ${
+              className={`min-h-12 flex-1 py-2.5 text-sm sm:text-base rounded-xl transition-colors ${
                 timeFilter === filter
-                  ? 'font-semibold bg-blue-600 text-white shadow-sm'
-                  : 'font-medium text-slate-500 hover:text-slate-700'
+                  ? 'font-bold bg-blue-600 text-white shadow-sm'
+                  : 'font-semibold text-slate-700 hover:text-slate-900'
               }`}
             >
               {filter}
@@ -225,16 +225,16 @@ export default function ReportClient({ transactions }: { transactions: ReportTra
         </div>
 
         {/* Date / Month Indicator + Shortcut Pelanggan */}
-        <div className="flex items-center justify-between gap-2 text-slate-700 font-medium print:text-slate-900 print:border-b print:border-slate-200 print:pb-2">
+        <div className="flex items-center justify-between gap-2 text-slate-800 font-semibold print:text-slate-900 print:border-b print:border-slate-200 print:pb-2">
           <div className="flex items-center gap-2 min-w-0">
             <Calendar className="h-5 w-5 text-blue-600 shrink-0 print:text-slate-600" />
-            <span className="truncate text-sm">{dateIndicatorText}</span>
+            <span className="truncate text-base">{dateIndicatorText}</span>
           </div>
           <Link
             href="/customers?filter=kasbon"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 px-2.5 py-1.5 rounded-xl shrink-0 print:hidden"
+            className="min-h-10 inline-flex items-center gap-1.5 text-sm font-bold text-blue-700 hover:text-blue-800 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-xl shrink-0 print:hidden"
           >
-            <Users className="h-3.5 w-3.5" />
+            <Users className="h-4 w-4" />
             <span>Per Pelanggan</span>
           </Link>
         </div>
@@ -358,44 +358,44 @@ export default function ReportClient({ transactions }: { transactions: ReportTra
                       {isLunas ? <Check className="h-5 w-5" /> : <Receipt className="h-5 w-5" />}
                     </div>
                     <div className="flex-1 flex flex-col min-w-0">
-                      <div className="flex justify-between items-start gap-2 mb-0.5">
-                        <h4 className="font-bold text-slate-900 text-sm truncate">
+                      <div className="flex justify-between items-start gap-2 mb-1">
+                        <h4 className="font-bold text-slate-900 text-base truncate">
                           {t.customer?.name || 'Pelanggan'}
                         </h4>
-                        <span className="text-[11px] text-slate-400 font-medium shrink-0">
+                        <span className="text-xs text-slate-600 font-semibold shrink-0">
                           {dateStr}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 mb-2 truncate">
+                      <p className="text-sm text-slate-700 font-medium mb-2.5 truncate">
                         {t.invoiceNumber} · {t.quantityLabel} {t.serviceType}
                       </p>
 
-                      <div className="flex justify-between items-center mb-2.5">
+                      <div className="flex justify-between items-center mb-3">
                         <span
-                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full print:bg-transparent print:border print:px-1 ${
+                          className={`text-xs font-bold px-3 py-1 rounded-full print:bg-transparent print:border print:px-1 ${
                             isLunas
-                              ? 'bg-emerald-50 text-emerald-700 print:text-emerald-700 print:border-emerald-200'
-                              : 'bg-amber-50 text-amber-700 print:text-amber-700 print:border-amber-200'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 print:text-emerald-700 print:border-emerald-200'
+                              : 'bg-amber-50 text-amber-900 border border-amber-300 print:text-amber-700 print:border-amber-200'
                           }`}
                         >
                           {isLunas ? 'Lunas' : 'Kasbon (Belum Lunas)'}
                         </span>
-                        <span className="font-bold text-slate-900 text-sm">
+                        <span className="font-bold text-slate-900 text-base">
                           Rp {new Intl.NumberFormat('id-ID').format(t.totalPrice)}
                         </span>
                       </div>
 
                       {!isLunas && (
-                        <div className="flex flex-wrap items-center gap-2 pt-1 print:hidden">
+                        <div className="flex flex-wrap items-center gap-2.5 pt-1 print:hidden">
                           {t.customer?.phone && (
                             <a
                               href={waHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                              className="min-h-12 flex-1 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border-2 border-emerald-300 px-3.5 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
                             >
-                              <MessageCircle className="h-3.5 w-3.5" />
-                              Ingatkan via WA
+                              <MessageCircle className="h-4 w-4 shrink-0" />
+                              Ingatkan WA
                             </a>
                           )}
 
@@ -403,9 +403,9 @@ export default function ReportClient({ transactions }: { transactions: ReportTra
                             type="button"
                             disabled={isPending}
                             onClick={() => setConfirmTarget(t)}
-                            className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs active:scale-[0.98] disabled:opacity-60"
+                            className="min-h-12 flex-1 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition-colors shadow-xs active:scale-[0.98] disabled:opacity-60"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <CheckCircle2 className="h-4 w-4 shrink-0" />
                             Tandai Lunas
                           </button>
                         </div>
@@ -423,7 +423,7 @@ export default function ReportClient({ transactions }: { transactions: ReportTra
           <button
             type="button"
             onClick={handlePrint}
-            className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white font-semibold py-3.5 rounded-2xl hover:bg-blue-700 transition-colors shadow-sm shadow-blue-600/20 mb-6"
+            className="min-h-14 w-full flex items-center justify-center gap-2 bg-blue-600 text-white text-base font-bold py-4 rounded-2xl hover:bg-blue-700 transition-colors shadow-sm shadow-blue-600/20 mb-6"
           >
             <Printer className="h-5 w-5" />
             Cetak Rekapan{' '}

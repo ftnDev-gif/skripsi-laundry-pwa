@@ -17,6 +17,7 @@ import {
   Camera,
   Eye,
   Receipt,
+  Printer,
   Loader2,
   PackageOpen,
 } from 'lucide-react';
@@ -235,21 +236,22 @@ export default function CustomerListClient({
         {/* Header */}
         <header className="flex items-center justify-between">
           <HeaderBrand layout="row" subtitle="KASIR" />
-          <span className="bg-blue-50 text-blue-600 px-3 py-1.5 rounded-full text-[10px] font-bold tracking-widest uppercase">
+          <span className="bg-blue-50 text-blue-700 px-3 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase">
             PELANGGAN
           </span>
         </header>
 
         {/* Navigasi & Judul */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3.5">
           <Link
             href="/dashboard"
-            className="flex h-10 w-10 flex-none items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 shadow-sm transition-transform active:scale-95 hover:bg-slate-100"
+            aria-label="Kembali ke Dashboard"
+            className="flex h-12 w-12 flex-none items-center justify-center rounded-full border border-slate-300 bg-slate-50 text-slate-800 shadow-sm transition-transform active:scale-95 hover:bg-slate-100"
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <div>
-            <p className="text-xs font-bold text-slate-400 tracking-widest uppercase mb-0.5">
+            <p className="text-xs font-bold text-slate-600 tracking-widest uppercase mb-0.5">
               Kelola Riwayat &amp; Piutang
             </p>
             <h1 className="text-2xl font-bold text-slate-900">Data Pelanggan</h1>
@@ -260,30 +262,30 @@ export default function CustomerListClient({
         <div className="grid grid-cols-2 gap-3.5">
           <div className="rounded-3xl bg-blue-600 text-white p-4 shadow-sm">
             <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-2xl bg-white/20 flex items-center justify-center">
-                <Users className="w-4 h-4 text-white" />
+              <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center">
+                <Users className="w-5 h-5 text-white" />
               </div>
-              <span className="text-[10px] uppercase tracking-wider text-blue-100 font-semibold">
+              <span className="text-xs uppercase tracking-wider text-blue-100 font-bold">
                 Total
               </span>
             </div>
             <p className="text-2xl font-bold leading-none">{customers.length}</p>
-            <p className="text-xs text-blue-100 mt-1">Pelanggan terdaftar</p>
+            <p className="text-sm text-blue-100 mt-1.5">Pelanggan terdaftar</p>
           </div>
 
-          <div className="rounded-3xl bg-white border border-amber-200 p-4 shadow-sm">
+          <div className="rounded-3xl bg-white border-2 border-amber-200 p-4 shadow-sm">
             <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                <HandCoins className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                <HandCoins className="w-5 h-5" />
               </div>
-              <span className="text-[10px] uppercase tracking-wider text-amber-600 font-semibold">
+              <span className="text-xs uppercase tracking-wider text-amber-800 font-bold">
                 Kasbon
               </span>
             </div>
             <p className="text-lg font-bold text-slate-900 leading-tight">
               {formatCurrency(totalKasbonAll)}
             </p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-sm text-slate-600 mt-1.5 font-medium">
               {totalCustomersWithKasbon} pelanggan kasbon
             </p>
           </div>
@@ -292,40 +294,42 @@ export default function CustomerListClient({
         {/* Feedback Pelunasan */}
         {feedback && (
           <div
-            className={`rounded-2xl px-4 py-3 text-xs font-medium border flex items-center gap-2 ${
+            className={`rounded-2xl px-4 py-3.5 text-sm font-semibold border flex items-center gap-2.5 ${
               feedback.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border-red-200 text-red-700'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-red-50 border-red-200 text-red-800'
             }`}
           >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
             <span>{feedback.text}</span>
           </div>
         )}
 
         {/* Pencarian & Filter Tab */}
-        <div className="space-y-3">
-          <div className="relative">
-            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-              <Search className="h-4 w-4 text-slate-400" />
-            </div>
+        <div className="space-y-3.5">
+          <div className="relative flex items-center">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500"
+            />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari Nomor HP, nama pelanggan, atau nota..."
-              className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition-colors"
+              placeholder="Cari No. HP, nama, atau nota..."
+              style={{ paddingLeft: '3rem' }}
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white py-3.5 pl-12 pr-4 text-base text-slate-900 placeholder:text-slate-500 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors"
             />
           </div>
 
-          <div className="flex p-1 bg-slate-50 rounded-2xl border border-slate-100">
+          <div className="flex p-1.5 bg-slate-100 rounded-2xl border border-slate-200 gap-1.5">
             <button
               type="button"
               onClick={() => setFilterTab('Semua')}
-              className={`flex-1 py-2.5 text-sm font-semibold rounded-xl transition-all ${
+              className={`min-h-12 flex-1 py-2.5 px-3 text-base font-bold rounded-xl transition-all ${
                 filterTab === 'Semua'
                   ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
+                  : 'bg-transparent text-slate-700 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
               Semua ({customers.length})
@@ -333,25 +337,25 @@ export default function CustomerListClient({
             <button
               type="button"
               onClick={() => setFilterTab('Kasbon')}
-              className={`flex-1 py-2.5 text-sm font-semibold rounded-xl transition-all ${
+              className={`min-h-12 flex-1 py-2.5 px-3 text-base font-bold rounded-xl transition-all ${
                 filterTab === 'Kasbon'
                   ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
+                  : 'bg-transparent text-slate-700 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
-              Ada Kasbon ({totalCustomersWithKasbon})
+              Kasbon ({totalCustomersWithKasbon})
             </button>
           </div>
         </div>
 
         {/* Daftar Pelanggan */}
         {filteredCustomers.length === 0 ? (
-          <div className="rounded-3xl bg-slate-50 border border-slate-100 p-8 text-center flex flex-col items-center">
-            <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 text-slate-400 flex items-center justify-center mb-3">
-              <PackageOpen className="w-7 h-7" />
+          <div className="rounded-3xl bg-slate-50 border border-slate-200 p-8 text-center flex flex-col items-center">
+            <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 text-slate-500 flex items-center justify-center mb-3">
+              <PackageOpen className="w-8 h-8" />
             </div>
-            <h3 className="font-bold text-slate-900 text-base">Data Tidak Ditemukan</h3>
-            <p className="text-xs text-slate-500 mt-1">
+            <h3 className="font-bold text-slate-900 text-lg">Data Tidak Ditemukan</h3>
+            <p className="text-base text-slate-600 mt-1.5 leading-relaxed">
               {filterTab === 'Kasbon'
                 ? 'Tidak ada pelanggan dengan tagihan kasbon yang cocok.'
                 : 'Coba cari menggunakan Nomor HP atau nama pelanggan lain.'}
@@ -363,7 +367,8 @@ export default function CustomerListClient({
               const unpaidOrders = customer.orders.filter((o) => o.paymentStatus === 'KASBON');
               const kasbonTotal = unpaidOrders.reduce((acc, o) => acc + o.totalPrice, 0);
               const isExpanded = Boolean(expandedCustomers[customer.id]);
-              const visibleOrders = isExpanded ? customer.orders : customer.orders.slice(0, 3);
+              // Default tampilkan hanya 1 pesanan terakhir agar ringkas & tidak panjang
+              const visibleOrders = isExpanded ? customer.orders : customer.orders.slice(0, 1);
 
               const waSummaryMsg = `Halo Kak ${customer.name}, kami dari Sayangan Laundry ingin menginfokan total tagihan kasbon Anda saat ini sebesar ${formatCurrency(kasbonTotal)} untuk ${unpaidOrders.length} nota (${unpaidOrders.map((o) => o.invoiceNumber).join(', ')}). Pembayaran dapat dilakukan di kasir atau via transfer. Terima kasih!`;
               const waSummaryLink = createWhatsAppUrl(customer.phone, waSummaryMsg);
@@ -371,47 +376,45 @@ export default function CustomerListClient({
               return (
                 <div
                   key={customer.id}
-                  className={`rounded-3xl border bg-white p-4 shadow-sm space-y-3.5 ${
-                    kasbonTotal > 0 ? 'border-amber-200' : 'border-slate-100'
+                  className={`rounded-3xl border-2 bg-white p-4 shadow-sm space-y-4 ${
+                    kasbonTotal > 0 ? 'border-amber-300' : 'border-slate-200'
                   }`}
                 >
                   {/* Identitas Pelanggan */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-base font-bold text-slate-900 truncate">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h3 className="text-lg font-bold text-slate-900 truncate">
                         {customer.name}
                       </h3>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                        <Phone className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <div className="flex items-center gap-2 text-base font-semibold text-slate-800">
+                        <Phone className="w-4 h-4 text-blue-600 shrink-0" />
                         <span>{customer.phone}</span>
                       </div>
                       {customer.address && (
-                        <div className="flex items-start gap-1.5 text-xs text-slate-400 mt-1">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        <div className="flex items-start gap-2 text-sm text-slate-600 pt-0.5">
+                          <MapPin className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
                           <span className="leading-snug">{customer.address}</span>
                         </div>
                       )}
                     </div>
-                    <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold shrink-0">
+                    <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 text-sm font-bold shrink-0">
                       {customer.orders.length} Nota
                     </span>
                   </div>
 
                   {/* Ringkasan Akumulasi Kasbon Pelanggan */}
                   {kasbonTotal > 0 ? (
-                    <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                            Akumulasi Kasbon ({unpaidOrders.length} Nota)
-                          </p>
-                          <p className="text-lg font-bold text-slate-900">
-                            {formatCurrency(kasbonTotal)}
-                          </p>
-                        </div>
+                    <div className="rounded-2xl bg-amber-50 border border-amber-300 p-4 space-y-3">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+                          Akumulasi Kasbon ({unpaidOrders.length} Nota)
+                        </p>
+                        <p className="text-xl font-bold text-slate-900 mt-0.5">
+                          {formatCurrency(kasbonTotal)}
+                        </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-col sm:flex-row gap-2.5">
                         <button
                           type="button"
                           disabled={isPending}
@@ -424,9 +427,9 @@ export default function CustomerListClient({
                               amount: kasbonTotal,
                             })
                           }
-                          className="flex-1 min-w-[140px] bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] disabled:opacity-60"
+                          className="min-h-12 flex-1 bg-blue-600 hover:bg-blue-700 text-white text-base font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-colors active:scale-[0.98] disabled:opacity-60"
                         >
-                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <CheckCircle2 className="w-5 h-5 shrink-0" />
                           <span>Lunasi Semua Kasbon</span>
                         </button>
 
@@ -435,121 +438,135 @@ export default function CustomerListClient({
                             href={waSummaryLink}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                            className="min-h-12 bg-white hover:bg-emerald-50 text-emerald-800 border-2 border-emerald-300 text-base font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-colors"
                           >
-                            <MessageCircle className="w-4 h-4 shrink-0" />
+                            <MessageCircle className="w-5 h-5 shrink-0 text-emerald-700" />
                             <span>Tagih WA</span>
                           </a>
                         )}
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 px-3 py-2 flex items-center gap-2 text-xs font-medium text-emerald-700">
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex items-center gap-2 text-sm font-semibold text-emerald-800">
+                      <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-700" />
                       <span>Tidak ada tunggakan kasbon</span>
                     </div>
                   )}
 
-                  {/* Riwayat Pesanan Terakhir */}
-                  <div className="space-y-2 pt-1">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                      Riwayat Pesanan Terakhir
+                  {/* Riwayat Pesanan Terakhir (Default 1 Pesanan + Toggle Expand) */}
+                  <div className="space-y-3 pt-1">
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-600">
+                      {isExpanded
+                        ? `Semua Riwayat Pesanan (${customer.orders.length})`
+                        : 'Riwayat Pesanan Terakhir'}
                     </p>
 
                     {customer.orders.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">Belum ada riwayat pesanan.</p>
+                      <p className="text-sm text-slate-600 italic">Belum ada riwayat pesanan.</p>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-3">
                         {visibleOrders.map((order) => {
                           const isKasbon = order.paymentStatus === 'KASBON';
                           return (
                             <div
                               key={order.id}
-                              className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 space-y-2"
+                              className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-3"
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
                                     <Link
                                       href={`/scan/${order.invoiceNumber}`}
-                                      className="text-xs font-bold text-blue-600 hover:underline"
+                                      className="text-base font-bold text-blue-700 hover:underline"
                                     >
                                       {order.invoiceNumber}
                                     </Link>
                                     {order.basketPhoto && (
                                       <Camera
-                                        className="w-3.5 h-3.5 text-blue-500"
+                                        className="w-4 h-4 text-blue-600 shrink-0"
                                         aria-label="Memiliki foto keranjang"
                                       />
                                     )}
                                   </div>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                                    {formatDate(order.createdAt)} · {order.quantityLabel} ·{' '}
+                                  <p className="text-sm font-medium text-slate-700 mt-1">
+                                    {formatDate(order.createdAt)} · {order.quantityLabel}
+                                  </p>
+                                  <p className="text-sm text-slate-600 truncate">
                                     {order.serviceType}
                                   </p>
                                 </div>
                                 <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                  className={`px-3 py-1 rounded-full text-xs font-bold shrink-0 ${
                                     isKasbon
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : 'bg-emerald-100 text-emerald-800'
+                                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                      : 'bg-emerald-100 text-emerald-900 border border-emerald-300'
                                   }`}
                                 >
                                   {isKasbon ? 'Kasbon' : 'Lunas'}
                                 </span>
                               </div>
 
-                              <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-xs font-bold text-slate-900">
-                                    {formatCurrency(order.totalPrice)}
-                                  </span>
-                                  <span className="text-[10px] font-medium text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
-                                    {getStatusLabel(order.status, order.serviceType, order.unit)}
-                                  </span>
-                                </div>
+                              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                                <span className="text-base font-bold text-slate-900">
+                                  {formatCurrency(order.totalPrice)}
+                                </span>
+                                <span className="text-sm font-semibold text-slate-700 bg-white border border-slate-300 px-2.5 py-1 rounded-lg">
+                                  {getStatusLabel(order.status, order.serviceType, order.unit)}
+                                </span>
+                              </div>
 
-                                <div className="flex items-center gap-1.5">
-                                  {isKasbon && (
-                                    <button
-                                      type="button"
-                                      disabled={isPending}
-                                      onClick={() =>
-                                        setConfirmAction({
-                                          mode: 'single',
-                                          customerId: customer.id,
-                                          customerName: customer.name,
-                                          orderId: order.id,
-                                          invoiceNumber: order.invoiceNumber,
-                                          amount: order.totalPrice,
-                                        })
-                                      }
-                                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors disabled:opacity-60"
-                                    >
-                                      Tandai Lunas
-                                    </button>
-                                  )}
-                                  <Link
-                                    href={`/scan/${order.invoiceNumber}`}
-                                    className="p-1.5 rounded-lg bg-white border border-slate-200 text-blue-600 hover:bg-blue-50"
-                                    title="Kelola Pesanan"
+                              {/* Aksi Nota: Tandai Lunas, Detail, Nota & Cetak 58mm */}
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                {isKasbon && (
+                                  <button
+                                    type="button"
+                                    disabled={isPending}
+                                    onClick={() =>
+                                      setConfirmAction({
+                                        mode: 'single',
+                                        customerId: customer.id,
+                                        customerName: customer.name,
+                                        orderId: order.id,
+                                        invoiceNumber: order.invoiceNumber,
+                                        amount: order.totalPrice,
+                                      })
+                                    }
+                                    className="min-h-12 flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-colors disabled:opacity-60"
                                   >
-                                    <Eye className="w-3.5 h-3.5" />
-                                  </Link>
-                                  <Link
-                                    href={`/transactions/receipt?invoice=${order.invoiceNumber}`}
-                                    className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:bg-slate-100"
-                                    title="Nota Digital"
-                                  >
-                                    <Receipt className="w-3.5 h-3.5" />
-                                  </Link>
-                                </div>
+                                    Tandai Lunas
+                                  </button>
+                                )}
+                                <Link
+                                  href={`/scan/${order.invoiceNumber}`}
+                                  className="min-h-12 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-blue-700 hover:bg-blue-50 text-sm font-bold flex items-center justify-center gap-1.5"
+                                  title="Kelola Pesanan"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                  <span>Detail</span>
+                                </Link>
+                                <Link
+                                  href={`/transactions/receipt?invoice=${order.invoiceNumber}`}
+                                  className="min-h-12 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 hover:bg-slate-100 text-sm font-bold flex items-center justify-center gap-1.5"
+                                  title="Lihat Nota Digital"
+                                >
+                                  <Receipt className="w-4 h-4" />
+                                  <span>Nota</span>
+                                </Link>
+                                <Link
+                                  href={`/transactions/receipt?invoice=${order.invoiceNumber}&autoprint=1`}
+                                  target="_blank"
+                                  className="min-h-12 w-12 rounded-xl bg-white border border-slate-300 text-slate-800 hover:bg-slate-100 flex items-center justify-center shrink-0"
+                                  title="Cetak Struk Thermal 58mm (Opsional)"
+                                  aria-label="Cetak Struk Thermal 58mm"
+                                >
+                                  <Printer className="w-4 h-4" />
+                                </Link>
                               </div>
                             </div>
                           );
                         })}
 
-                        {customer.orders.length > 3 && (
+                        {customer.orders.length > 1 && (
                           <button
                             type="button"
                             onClick={() =>
@@ -558,17 +575,17 @@ export default function CustomerListClient({
                                 [customer.id]: !prev[customer.id],
                               }))
                             }
-                            className="w-full py-2 text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center justify-center gap-1"
+                            className="w-full min-h-12 py-3 px-4 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 text-base font-bold text-blue-800 flex items-center justify-center gap-2 transition-colors"
                           >
                             {isExpanded ? (
                               <>
-                                <span>Tampilkan Lebih Sedikit</span>
-                                <ChevronUp className="w-4 h-4" />
+                                <span>Sembunyikan Riwayat Lainnya</span>
+                                <ChevronUp className="w-5 h-5" />
                               </>
                             ) : (
                               <>
-                                <span>Lihat Semua {customer.orders.length} Pesanan</span>
-                                <ChevronDown className="w-4 h-4" />
+                                <span>Lihat Semua Pesanan ({customer.orders.length})</span>
+                                <ChevronDown className="w-5 h-5" />
                               </>
                             )}
                           </button>
@@ -594,48 +611,48 @@ export default function CustomerListClient({
           aria-modal="true"
         >
           <div
-            className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-xl border border-slate-100 space-y-4"
+            className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-xl border border-slate-200 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-lg font-bold text-slate-900">
                   {confirmAction.mode === 'all'
                     ? 'Lunasi Semua Kasbon?'
                     : 'Tandai Nota Lunas?'}
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Total pendapatan dan piutang kasbon akan diperbarui otomatis.
+                <p className="text-sm text-slate-600">
+                  Pendapatan dan piutang kasbon diperbarui otomatis.
                 </p>
               </div>
             </div>
 
-            <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3.5 space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Pelanggan</span>
-                <span className="font-semibold text-slate-900">{confirmAction.customerName}</span>
+            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2 text-sm">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-600">Pelanggan</span>
+                <span className="font-bold text-slate-900 text-right">
+                  {confirmAction.customerName}
+                </span>
               </div>
               {confirmAction.mode === 'single' ? (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Nomor Nota</span>
-                  <span className="font-semibold text-slate-900">
-                    {confirmAction.invoiceNumber}
-                  </span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">Nomor Nota</span>
+                  <span className="font-bold text-slate-900">{confirmAction.invoiceNumber}</span>
                 </div>
               ) : (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Jumlah Nota</span>
-                  <span className="font-semibold text-slate-900">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">Jumlah Nota</span>
+                  <span className="font-bold text-slate-900">
                     {confirmAction.unpaidCount} nota belum lunas
                   </span>
                 </div>
               )}
-              <div className="flex justify-between pt-1.5 border-t border-slate-200/70">
-                <span className="font-semibold text-slate-700">Total Dilunasi</span>
-                <span className="font-bold text-blue-600 text-sm">
+              <div className="flex justify-between pt-2 border-t border-slate-200">
+                <span className="font-bold text-slate-800">Total Dilunasi</span>
+                <span className="font-bold text-blue-700 text-base">
                   {formatCurrency(confirmAction.amount)}
                 </span>
               </div>
@@ -646,7 +663,7 @@ export default function CustomerListClient({
                 type="button"
                 disabled={isPending}
                 onClick={() => setConfirmAction(null)}
-                className="py-3 rounded-2xl border border-slate-200 bg-white text-slate-600 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
+                className="min-h-12 py-3 rounded-2xl border-2 border-slate-300 bg-white text-slate-800 text-base font-bold hover:bg-slate-50 disabled:opacity-50"
               >
                 Batal
               </button>
@@ -654,11 +671,11 @@ export default function CustomerListClient({
                 type="button"
                 disabled={isPending}
                 onClick={handleConfirmSettlement}
-                className="py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                className="min-h-12 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
                 {isPending ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-5 h-5 animate-spin" />
                     <span>Menyimpan...</span>
                   </>
                 ) : (

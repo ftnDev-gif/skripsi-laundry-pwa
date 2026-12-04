@@ -215,13 +215,14 @@ export default function PhoneTrackingClient({
       {/* Kartu Pencarian Nomor HP */}
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="flex flex-col space-y-2">
-          <label htmlFor="tracking-phone" className="text-sm font-semibold text-slate-800">
+          <label htmlFor="tracking-phone" className="text-base font-bold text-slate-900">
             Nomor HP / WhatsApp Terdaftar
           </label>
-          <div className="relative">
-            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
-              <Phone className="h-5 w-5 text-slate-400" />
-            </div>
+          <div className="relative flex items-center">
+            <Phone
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500"
+            />
             <input
               id="tracking-phone"
               type="tel"
@@ -233,10 +234,11 @@ export default function PhoneTrackingClient({
                 setErrorMessage('');
               }}
               placeholder="Contoh: 0812 3456 7890"
-              className="w-full rounded-xl border border-slate-300 bg-white py-3.5 pl-12 pr-4 text-base text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors"
+              style={{ paddingLeft: '3rem' }}
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white py-3.5 pl-12 pr-4 text-base text-slate-900 placeholder:text-slate-500 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors"
             />
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-sm text-slate-600">
             Bisa diawali 08... atau 628... sesuai nomor yang Anda berikan ke kasir.
           </p>
         </div>
