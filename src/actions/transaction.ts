@@ -123,27 +123,39 @@ const ALLOWED_IMAGE_MIME_TYPES: Record<string, string> = {
 
 const MAX_BASKET_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
 
-async function saveBasketPhoto(file: File, invoiceCode: string): Promise<string> {
+async function saveBasketPhoto(file: File, invoiceCode: string): Promise<string | null> {
   const ext = ALLOWED_IMAGE_MIME_TYPES[file.type.toLowerCase()];
   if (!ext) {
-    throw new Error('Format foto keranjang harus JPG, PNG, atau WEBP');
+    console.warn('Format foto keranjang tidak didukung, menyimpan transaksi tanpa foto:', file.type);
+    return null;
   }
 
   if (file.size > MAX_BASKET_PHOTO_BYTES) {
-    throw new Error('Ukuran foto keranjang terlalu besar (maksimal 5 MB)');
+    console.warn('Ukuran foto keranjang melebihi 5 MB, menyimpan transaksi tanpa foto:', file.size);
+    return null;
   }
 
-  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'baskets');
-  await mkdir(uploadDir, { recursive: true });
+  try {
+    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'baskets');
+    await mkdir(uploadDir, { recursive: true });
 
-  const safeInvoice = invoiceCode.replace(/[^a-zA-Z0-9_-]/g, '');
-  const filename = `${safeInvoice}-${Date.now()}${ext}`;
-  const filePath = path.join(uploadDir, filename);
+    const safeInvoice = invoiceCode.replace(/[^a-zA-Z0-9_-]/g, '');
+    const filename = `${safeInvoice}-${Date.now()}${ext}`;
+    const filePath = path.join(uploadDir, filename);
 
-  const arrayBuffer = await file.arrayBuffer();
-  await writeFile(filePath, Buffer.from(arrayBuffer));
+    const arrayBuffer = await file.arrayBuffer();
+    await writeFile(filePath, Buffer.from(arrayBuffer));
 
-  return `/api/uploads/baskets/${filename}`;
+    return `/api/uploads/baskets/${filename}`;
+  } catch (err) {
+    // Environment serverless seperti Vercel memiliki filesystem read-only;
+    // jangan gagalkan transaksi apabila penyimpanan disk tidak tersedia.
+    console.warn(
+      'Gagal menyimpan foto keranjang ke disk (abaikan agar transaksi tetap tersimpan):',
+      err instanceof Error ? err.message : String(err)
+    );
+    return null;
+  }
 }
 
 export async function createTransaction(formData: FormData) {
@@ -209,10 +221,18 @@ export async function createTransaction(formData: FormData) {
   const nextNumber = (countThisMonth + 1).toString().padStart(3, '0');
   const invoiceCode = `INV-${yearMonth}-${nextNumber}`;
 
-  // Simpan foto keranjang jika diunggah (opsional)
+  // Simpan foto keranjang jika diunggah (opsional, aman di filesystem read-only seperti Vercel)
   let basketPhotoPath: string | null = null;
   if (basketPhotoEntry instanceof File && basketPhotoEntry.size > 0) {
-    basketPhotoPath = await saveBasketPhoto(basketPhotoEntry, invoiceCode);
+    try {
+      basketPhotoPath = await saveBasketPhoto(basketPhotoEntry, invoiceCode);
+    } catch (photoErr) {
+      console.warn(
+        'Proses simpan foto keranjang dilewati:',
+        photoErr instanceof Error ? photoErr.message : String(photoErr)
+      );
+      basketPhotoPath = null;
+    }
   }
 
   const estimatedCompletionDate = new Date(
