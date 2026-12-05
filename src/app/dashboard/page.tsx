@@ -17,6 +17,7 @@ import {
   MonitorSmartphone,
   Users,
   Phone,
+  Settings,
 } from 'lucide-react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
@@ -302,6 +303,27 @@ export default async function DashboardPage() {
                 </span>
               </Link>
             </div>
+
+            {/* Menu Pengaturan Layanan & Tarif */}
+            <Link
+              href="/settings/services"
+              className="min-h-14 w-full flex items-center justify-between gap-3 px-4 py-3.5 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-300 text-slate-900 shadow-xs active:scale-[0.99] transition-all"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-200">
+                  <Settings className="h-5 w-5 text-blue-700" />
+                </div>
+                <div className="min-w-0">
+                  <span className="block text-base font-bold leading-tight text-slate-900">
+                    Kelola Layanan
+                  </span>
+                  <span className="block text-xs font-medium text-slate-600 mt-0.5 truncate">
+                    Atur harga, durasi &amp; aktifkan layanan
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="h-5 w-5 text-slate-500 shrink-0" />
+            </Link>
           </div>
 
           {/* Pencarian Pesanan Berbasis Nomor HP / Nama / Invoice */}

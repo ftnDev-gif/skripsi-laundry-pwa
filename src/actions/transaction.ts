@@ -15,6 +15,7 @@ import {
   toDbOrderStatus,
   toDbPaymentStatus,
 } from '@/lib/orderMapper';
+import { ensureBaseServicesReady } from '@/actions/service';
 
 const DEFAULT_SERVICES: Record<
   string,
@@ -63,28 +64,6 @@ const DEFAULT_SERVICES: Record<
     estimatedDurationHours: 48,
   },
 };
-
-async function ensureDefaultServicesExist() {
-  const existingServices = await prisma.service.findMany({
-    select: { name: true },
-  });
-  const existingNames = new Set(
-    existingServices.map((s: { name: string }) => s.name.toLowerCase())
-  );
-
-  for (const preset of Object.values(DEFAULT_SERVICES)) {
-    if (!existingNames.has(preset.name.toLowerCase())) {
-      await prisma.service.create({
-        data: {
-          name: preset.name,
-          unit: preset.unit,
-          price: preset.price,
-          estimatedDurationHours: preset.estimatedDurationHours,
-        },
-      });
-    }
-  }
-}
 
 async function resolveService(serviceIdentifier: string) {
   const numericId = Number(serviceIdentifier);
@@ -360,19 +339,34 @@ export async function getCustomers() {
 }
 
 export async function getServices() {
-  await ensureDefaultServicesExist();
+  await ensureBaseServicesReady();
 
   const services = await prisma.service.findMany({
+    where: {
+      is_active: true,
+    },
     orderBy: { id: 'asc' },
   });
 
-  return services.map((s: any) => ({
+  const mapped = services.map((s: any) => ({
     id: s.id,
     name: s.name,
     unit: (s.unit || 'kg').toLowerCase(),
     price: Number(s.price),
     estimatedDurationHours: s.estimatedDurationHours,
+    is_active: s.is_active ?? true,
+    is_core: s.is_core ?? false,
   }));
+
+  // Urutan: 1. Kiloan Reguler (is_core) -> 2. Kilat / Express (kg non-core) -> 3. Satuan (pcs)
+  mapped.sort((a: { unit: string; is_core: boolean; id: number }, b: { unit: string; is_core: boolean; id: number }) => {
+    const rank = (item: { unit: string; is_core: boolean }) =>
+      item.is_core ? 1 : item.unit === 'kg' ? 2 : 3;
+    const diff = rank(a) - rank(b);
+    return diff !== 0 ? diff : a.id - b.id;
+  });
+
+  return mapped;
 }
 
 export async function updateCustomerInfo(

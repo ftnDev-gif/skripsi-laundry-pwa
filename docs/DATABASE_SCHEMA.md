@@ -29,6 +29,8 @@ CREATE TABLE services (
     unit VARCHAR(20) NOT NULL, -- kg/pcs/m2
     price DECIMAL(10,2) NOT NULL,
     estimated_duration_hours INTEGER,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    is_core BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

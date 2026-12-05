@@ -48,16 +48,18 @@ type ServiceOption = {
   unit: string;
   price: number;
   estimatedDurationHours: number;
+  is_active?: boolean;
+  is_core?: boolean;
 };
 
 const FALLBACK_SERVICES: ServiceOption[] = [
-  { id: 'cuci_setrika', name: 'Cuci & Setrika (Komplit)', unit: 'kg', price: 6000, estimatedDurationHours: 48 },
-  { id: 'cuci_lipat', name: 'Cuci Lipat (Cuci Saja)', unit: 'kg', price: 4000, estimatedDurationHours: 48 },
-  { id: 'setrika_saja', name: 'Setrika Saja', unit: 'kg', price: 3000, estimatedDurationHours: 24 },
-  { id: 'kilat_one_day', name: 'Cuci & Setrika Kilat (One Day)', unit: 'kg', price: 10000, estimatedDurationHours: 24 },
-  { id: 'cuci_selimut', name: 'Cuci Selimut', unit: 'pcs', price: 15000, estimatedDurationHours: 48 },
-  { id: 'cuci_bed_cover', name: 'Cuci Bed Cover', unit: 'pcs', price: 25000, estimatedDurationHours: 72 },
-  { id: 'cuci_boneka', name: 'Cuci Boneka', unit: 'pcs', price: 15000, estimatedDurationHours: 48 },
+  { id: 'cuci_setrika', name: 'Cuci & Setrika (Komplit)', unit: 'kg', price: 6000, estimatedDurationHours: 48, is_core: true, is_active: true },
+  { id: 'cuci_lipat', name: 'Cuci Lipat (Cuci Saja)', unit: 'kg', price: 4000, estimatedDurationHours: 48, is_core: true, is_active: true },
+  { id: 'setrika_saja', name: 'Setrika Saja', unit: 'kg', price: 3000, estimatedDurationHours: 24, is_core: true, is_active: true },
+  { id: 'kilat_one_day', name: 'Cuci & Setrika Kilat (One Day)', unit: 'kg', price: 10000, estimatedDurationHours: 24, is_core: false, is_active: true },
+  { id: 'cuci_selimut', name: 'Cuci Selimut', unit: 'pcs', price: 15000, estimatedDurationHours: 48, is_core: false, is_active: true },
+  { id: 'cuci_bed_cover', name: 'Cuci Bed Cover', unit: 'pcs', price: 25000, estimatedDurationHours: 72, is_core: false, is_active: true },
+  { id: 'cuci_boneka', name: 'Cuci Boneka', unit: 'pcs', price: 15000, estimatedDurationHours: 48, is_core: false, is_active: true },
 ];
 
 function matchesCustomerQuery(customer: Customer, query: string): boolean {
@@ -213,18 +215,15 @@ export default function NewTransactionPage() {
   const parsedQty = Number(quantity) || 0;
   const total = calculateSafeSubtotal(parsedQty, unitPrice);
 
-  const regularKgServices = services.filter(
-    (s) =>
-      s.unit.toLowerCase() === 'kg' &&
-      !s.name.toLowerCase().includes('kilat') &&
-      !s.name.toLowerCase().includes('one day')
+  // Ambil hanya layanan aktif & kelompokkan berurutan: Reguler -> Kilat/Express -> Satuan
+  const activeServices = services.filter((s) => s.is_active !== false);
+  const regularKgServices = activeServices.filter((s) => Boolean(s.is_core));
+  const expressKgServices = activeServices.filter(
+    (s) => !s.is_core && s.unit.toLowerCase() === 'kg'
   );
-  const expressKgServices = services.filter(
-    (s) =>
-      s.unit.toLowerCase() === 'kg' &&
-      (s.name.toLowerCase().includes('kilat') || s.name.toLowerCase().includes('one day'))
+  const pieceServices = activeServices.filter(
+    (s) => !s.is_core && s.unit.toLowerCase() !== 'kg'
   );
-  const pieceServices = services.filter((s) => s.unit.toLowerCase() === 'pcs');
 
   const isRegisteredCustomer = selectedCustomerId !== 'new';
   const filteredCustomers = customers

@@ -35,6 +35,8 @@ model Service {
   unit                   String      @db.VarChar(20) // kg, pcs, m2
   price                  Decimal     @db.Decimal(10, 2)
   estimatedDurationHours Int         @default(24) @map("estimated_duration_hours")
+  is_active              Boolean     @default(true) @map("is_active")
+  is_core                Boolean     @default(false) @map("is_core")
   createdAt              DateTime    @default(now()) @map("created_at")
   orderItems             OrderItem[]
 
