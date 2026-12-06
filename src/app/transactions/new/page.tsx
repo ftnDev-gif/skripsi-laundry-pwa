@@ -28,7 +28,7 @@ import {
 } from '@/actions/transaction';
 import HeaderBrand from '@/components/HeaderBrand';
 import FooterBrand from '@/components/FooterBrand';
-import { compressBasketImage, formatFileSize } from '@/lib/imageCompression';
+import { compressBasketImage, fileToDataUrl, formatFileSize } from '@/lib/imageCompression';
 import {
   calculateSafeSubtotal,
   formatQuantityWithUnit,
@@ -146,9 +146,8 @@ export default function NewTransactionPage() {
   const [paymentStatus, setPaymentStatus] = useState('lunas');
   const [physicalNotes, setPhysicalNotes] = useState('');
 
-  // Foto Keranjang (Opsional)
-  const [basketPhotoFile, setBasketPhotoFile] = useState<File | null>(null);
-  const [basketPhotoPreview, setBasketPhotoPreview] = useState<string | null>(null);
+  // Foto Keranjang (Opsional — disimpan sebagai Data URL Base64 terkompresi < 500 KB)
+  const [basketPhotoDataUrl, setBasketPhotoDataUrl] = useState<string | null>(null);
   const [basketPhotoInfo, setBasketPhotoInfo] = useState<string>('');
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string>('');
@@ -198,15 +197,6 @@ export default function NewTransactionPage() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  // Cleanup object URL preview saat unmount / berganti foto
-  useEffect(() => {
-    return () => {
-      if (basketPhotoPreview) {
-        URL.revokeObjectURL(basketPhotoPreview);
-      }
-    };
-  }, [basketPhotoPreview]);
 
   const selectedService =
     services.find((s) => String(s.id) === String(serviceId)) || services[0];
@@ -280,27 +270,28 @@ export default function NewTransactionPage() {
     setIsCompressingPhoto(true);
     try {
       const compressed = await compressBasketImage(file, {
-        maxDimension: 1024,
+        maxDimension: 960,
         quality: 0.72,
       });
 
-      if (basketPhotoPreview) {
-        URL.revokeObjectURL(basketPhotoPreview);
-      }
-
-      setBasketPhotoFile(compressed.file);
-      setBasketPhotoPreview(compressed.previewUrl);
+      setBasketPhotoDataUrl(compressed.dataUrl);
       setBasketPhotoInfo(
         `${formatFileSize(compressed.compressedSize)} (dikompresi dari ${formatFileSize(compressed.originalSize)})`
       );
     } catch (err: unknown) {
-      if (file.size <= 4 * 1024 * 1024) {
-        if (basketPhotoPreview) {
-          URL.revokeObjectURL(basketPhotoPreview);
+      // Fallback jika Canvas tidak tersedia namun ukuran file asli masih < 350 KB
+      if (file.size <= 350 * 1024) {
+        try {
+          const fallbackDataUrl = await fileToDataUrl(file);
+          if (fallbackDataUrl.startsWith('data:image/') && fallbackDataUrl.length < 500 * 1024) {
+            setBasketPhotoDataUrl(fallbackDataUrl);
+            setBasketPhotoInfo(formatFileSize(file.size));
+          } else {
+            setPhotoError('Ukuran foto terlalu besar (maksimal 500 KB). Coba foto lain.');
+          }
+        } catch {
+          setPhotoError(toSafeErrorString(err, 'Gagal memproses foto. Coba pilih foto lain.'));
         }
-        setBasketPhotoFile(file);
-        setBasketPhotoPreview(URL.createObjectURL(file));
-        setBasketPhotoInfo(formatFileSize(file.size));
       } else {
         setPhotoError(toSafeErrorString(err, 'Gagal memproses foto. Coba pilih foto lain.'));
       }
@@ -310,11 +301,7 @@ export default function NewTransactionPage() {
   };
 
   const handleRemovePhoto = () => {
-    if (basketPhotoPreview) {
-      URL.revokeObjectURL(basketPhotoPreview);
-    }
-    setBasketPhotoFile(null);
-    setBasketPhotoPreview(null);
+    setBasketPhotoDataUrl(null);
     setBasketPhotoInfo('');
     setPhotoError('');
   };
@@ -370,8 +357,8 @@ export default function NewTransactionPage() {
     if (physicalNotes.trim()) {
       formData.append('physicalNotes', physicalNotes.trim());
     }
-    if (basketPhotoFile) {
-      formData.append('basketPhoto', basketPhotoFile);
+    if (basketPhotoDataUrl) {
+      formData.append('basketPhoto', basketPhotoDataUrl);
     }
     formData.append('printReceipt', printReceipt ? 'true' : 'false');
 
@@ -848,7 +835,7 @@ export default function NewTransactionPage() {
                   Foto Keranjang Pakaian{' '}
                   <span className="text-slate-600 font-normal">(Opsional)</span>
                 </label>
-                {basketPhotoPreview && (
+                {basketPhotoDataUrl && (
                   <button
                     type="button"
                     onClick={handleRemovePhoto}
@@ -876,12 +863,12 @@ export default function NewTransactionPage() {
                 className="hidden"
               />
 
-              {basketPhotoPreview ? (
+              {basketPhotoDataUrl ? (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
                   <div className="relative overflow-hidden rounded-xl bg-white">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={basketPhotoPreview}
+                      src={basketPhotoDataUrl}
                       alt="Pratinjau foto keranjang"
                       className="w-full h-48 object-cover"
                     />

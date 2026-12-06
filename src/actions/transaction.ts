@@ -3,8 +3,6 @@
 import { prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { mkdir, writeFile } from 'fs/promises';
-import path from 'path';
 import { sendWhatsAppMessage } from '@/lib/fonnte';
 import { generateReceiptMessage, generatePickupMessage } from '@/lib/whatsappTemplate';
 import {
@@ -93,48 +91,65 @@ async function resolveService(serviceIdentifier: string) {
   });
 }
 
-const ALLOWED_IMAGE_MIME_TYPES: Record<string, string> = {
-  'image/jpeg': '.jpg',
-  'image/jpg': '.jpg',
-  'image/png': '.png',
-  'image/webp': '.webp',
-};
+const ALLOWED_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const MAX_BASKET_DATA_URL_BYTES = 500 * 1024; // 500 KB (batas aman untuk kolom TEXT DB & Vercel)
 
-const MAX_BASKET_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
+async function normalizeBasketPhotoDataUrl(
+  entry: FormDataEntryValue | null
+): Promise<string | null> {
+  if (!entry) return null;
 
-async function saveBasketPhoto(file: File, invoiceCode: string): Promise<string | null> {
-  const ext = ALLOWED_IMAGE_MIME_TYPES[file.type.toLowerCase()];
-  if (!ext) {
-    console.warn('Format foto keranjang tidak didukung, menyimpan transaksi tanpa foto:', file.type);
-    return null;
+  // Jalur utama: string Data URL Base64 hasil kompresi client (data:image/jpeg;base64,...)
+  if (typeof entry === 'string') {
+    const trimmed = entry.trim();
+    if (!trimmed) return null;
+
+    if (!trimmed.startsWith('data:image/') || !ALLOWED_DATA_URL_REGEX.test(trimmed)) {
+      console.warn('Format Data URL foto keranjang tidak valid, mengabaikan foto.');
+      return null;
+    }
+
+    if (Buffer.byteLength(trimmed, 'utf8') >= MAX_BASKET_DATA_URL_BYTES) {
+      console.warn(
+        'Ukuran Data URL foto keranjang melebihi 500 KB, mengabaikan foto:',
+        Buffer.byteLength(trimmed, 'utf8')
+      );
+      return null;
+    }
+
+    return trimmed;
   }
 
-  if (file.size > MAX_BASKET_PHOTO_BYTES) {
-    console.warn('Ukuran foto keranjang melebihi 5 MB, menyimpan transaksi tanpa foto:', file.size);
-    return null;
+  // Fallback kompatibilitas bila client mengirim File langsung
+  if (entry instanceof File && entry.size > 0) {
+    const mime = entry.type.toLowerCase();
+    if (!ALLOWED_IMAGE_MIMES.has(mime)) {
+      console.warn('MIME foto keranjang tidak didukung, mengabaikan foto:', mime);
+      return null;
+    }
+
+    try {
+      const arrayBuffer = await entry.arrayBuffer();
+      const base64 = Buffer.from(arrayBuffer).toString('base64');
+      const dataUrl = `data:${mime === 'image/jpg' ? 'image/jpeg' : mime};base64,${base64}`;
+
+      if (Buffer.byteLength(dataUrl, 'utf8') >= MAX_BASKET_DATA_URL_BYTES) {
+        console.warn('Ukuran foto keranjang hasil konversi Base64 melebihi 500 KB, mengabaikan foto.');
+        return null;
+      }
+
+      return dataUrl;
+    } catch (err) {
+      console.warn(
+        'Gagal mengonversi foto keranjang ke Base64:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return null;
+    }
   }
 
-  try {
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'baskets');
-    await mkdir(uploadDir, { recursive: true });
-
-    const safeInvoice = invoiceCode.replace(/[^a-zA-Z0-9_-]/g, '');
-    const filename = `${safeInvoice}-${Date.now()}${ext}`;
-    const filePath = path.join(uploadDir, filename);
-
-    const arrayBuffer = await file.arrayBuffer();
-    await writeFile(filePath, Buffer.from(arrayBuffer));
-
-    return `/api/uploads/baskets/${filename}`;
-  } catch (err) {
-    // Environment serverless seperti Vercel memiliki filesystem read-only;
-    // jangan gagalkan transaksi apabila penyimpanan disk tidak tersedia.
-    console.warn(
-      'Gagal menyimpan foto keranjang ke disk (abaikan agar transaksi tetap tersimpan):',
-      err instanceof Error ? err.message : String(err)
-    );
-    return null;
-  }
+  return null;
 }
 
 export async function createTransaction(formData: FormData) {
@@ -200,17 +215,17 @@ export async function createTransaction(formData: FormData) {
   const nextNumber = (countThisMonth + 1).toString().padStart(3, '0');
   const invoiceCode = `INV-${yearMonth}-${nextNumber}`;
 
-  // Simpan foto keranjang jika diunggah (opsional, aman di filesystem read-only seperti Vercel)
-  let basketPhotoPath: string | null = null;
-  if (basketPhotoEntry instanceof File && basketPhotoEntry.size > 0) {
+  // Validasi & simpan Data URL Base64 foto keranjang (opsional, < 500 KB, tanpa tulis filesystem)
+  let basketPhotoDataUrl: string | null = null;
+  if (basketPhotoEntry) {
     try {
-      basketPhotoPath = await saveBasketPhoto(basketPhotoEntry, invoiceCode);
+      basketPhotoDataUrl = await normalizeBasketPhotoDataUrl(basketPhotoEntry);
     } catch (photoErr) {
       console.warn(
-        'Proses simpan foto keranjang dilewati:',
+        'Proses validasi foto keranjang dilewati:',
         photoErr instanceof Error ? photoErr.message : String(photoErr)
       );
-      basketPhotoPath = null;
+      basketPhotoDataUrl = null;
     }
   }
 
@@ -228,7 +243,7 @@ export async function createTransaction(formData: FormData) {
       paymentStatus: dbPaymentStatus,
       orderStatus: 'antre',
       qrCodePath: `/tracking/${invoiceCode}`,
-      basket_photo: basketPhotoPath,
+      basket_photo: basketPhotoDataUrl,
       entryDate: now,
       estimatedCompletionDate,
       notes: physicalNotes,

@@ -10,6 +10,18 @@ interface OrderConditionCardProps {
   hidePhotoOnPrint?: boolean;
 }
 
+function isRenderablePhotoSrc(src?: string | null): src is string {
+  if (!src) return false;
+  const trimmed = src.trim();
+  return (
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('/api/uploads/') ||
+    trimmed.startsWith('/uploads/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://')
+  );
+}
+
 export default function OrderConditionCard({
   basketPhoto,
   notes,
@@ -18,7 +30,8 @@ export default function OrderConditionCard({
 }: OrderConditionCardProps) {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
 
-  const hasPhoto = Boolean(basketPhoto && basketPhoto.trim().length > 0);
+  const safePhotoSrc = isRenderablePhotoSrc(basketPhoto) ? basketPhoto.trim() : null;
+  const hasPhoto = Boolean(safePhotoSrc);
   const hasNotes = Boolean(notes && notes.trim().length > 0);
 
   if (!hasPhoto && !hasNotes) {
@@ -55,7 +68,7 @@ export default function OrderConditionCard({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={basketPhoto!}
+                src={safePhotoSrc!}
                 alt="Foto keranjang pakaian"
                 loading="lazy"
                 className="w-full h-52 object-cover transition-transform duration-300 group-hover:scale-[1.02]"
@@ -104,7 +117,7 @@ export default function OrderConditionCard({
             </button>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={basketPhoto!}
+              src={safePhotoSrc!}
               alt="Foto keranjang pakaian"
               className="w-full max-h-[75vh] object-contain rounded-2xl bg-slate-50"
             />
