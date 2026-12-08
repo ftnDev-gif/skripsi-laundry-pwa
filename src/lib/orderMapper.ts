@@ -16,6 +16,59 @@ export const PaymentStatus = {
 export type PaymentStatus = (typeof PaymentStatus)[keyof typeof PaymentStatus];
 
 export type ServiceUnit = 'kg' | 'pcs' | string;
+export type ServiceGroupKey = 'reguler' | 'one_day' | 'express' | 'satuan';
+
+/**
+ * Klasifikasi layanan ke 4 kelompok terpisah:
+ * 1. reguler : Kiloan Reguler (is_core = true)
+ * 2. one_day : One Day Service (kiloan non-core ~24 jam / One Day / Kilat)
+ * 3. express : Express (kiloan non-core < 24 jam / Express)
+ * 4. satuan  : Layanan Satuan (unit = pcs)
+ */
+export function classifyServiceGroup(service: {
+  name: string;
+  unit: string;
+  estimatedDurationHours?: number;
+  is_core?: boolean;
+}): ServiceGroupKey {
+  if (service.is_core) {
+    return 'reguler';
+  }
+  const unit = (service.unit || 'kg').toLowerCase();
+  if (unit === 'pcs') {
+    return 'satuan';
+  }
+  const nameLower = (service.name || '').toLowerCase();
+  const hours = service.estimatedDurationHours ?? 24;
+  if (
+    nameLower.includes('express') ||
+    nameLower.includes('ekspres') ||
+    (hours > 0 && hours < 24)
+  ) {
+    return 'express';
+  }
+  return 'one_day';
+}
+
+export function getServiceGroupSortRank(service: {
+  name: string;
+  unit: string;
+  estimatedDurationHours?: number;
+  is_core?: boolean;
+}): number {
+  const group = classifyServiceGroup(service);
+  switch (group) {
+    case 'reguler':
+      return 1;
+    case 'one_day':
+      return 2;
+    case 'express':
+      return 3;
+    case 'satuan':
+    default:
+      return 4;
+  }
+}
 
 export interface CustomerRecord {
   id: number | string;

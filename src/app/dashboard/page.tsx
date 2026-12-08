@@ -50,22 +50,78 @@ export default async function DashboardPage() {
         include: { service: true },
       },
     },
-    orderBy: { entryDate: 'desc' },
+    orderBy: [{ estimatedCompletionDate: 'asc' }, { entryDate: 'asc' }],
   });
 
-  const activeTransactions = rawActiveOrders.map((order: OrderWithRelations) =>
-    mapOrderToTransactionView(order)
-  );
+  type DashboardOrder = ReturnType<typeof mapOrderToTransactionView>;
+
+  const getOrderPriorityMeta = (tx: DashboardOrder) => {
+    const nameLower = (tx.serviceType || '').toLowerCase();
+    const primaryDuration = tx.orderItems?.[0]?.service?.estimatedDurationHours;
+
+    // Prioritas 1: Express (kata "express"/"ekspres" atau durasi <= 12 jam)
+    if (
+      nameLower.includes('express') ||
+      nameLower.includes('ekspres') ||
+      (typeof primaryDuration === 'number' && primaryDuration > 0 && primaryDuration <= 12)
+    ) {
+      return {
+        rank: 1,
+        badgeText: 'EXPRESS',
+        badgeClass: 'bg-red-600 text-white',
+        cardBorderClass: 'border-red-300',
+      };
+    }
+
+    // Prioritas 2: One Day Service / Kilat
+    if (
+      nameLower.includes('one day') ||
+      nameLower.includes('kilat') ||
+      nameLower.includes('1 hari')
+    ) {
+      return {
+        rank: 2,
+        badgeText: 'ONE DAY',
+        badgeClass: 'bg-orange-500 text-white',
+        cardBorderClass: 'border-orange-300',
+      };
+    }
+
+    // Prioritas 3: Reguler & Satuan
+    return {
+      rank: 3,
+      badgeText: null,
+      badgeClass: '',
+      cardBorderClass: 'border-slate-200',
+    };
+  };
+
+  const activeTransactions: DashboardOrder[] = rawActiveOrders
+    .map((order: OrderWithRelations) => mapOrderToTransactionView(order))
+    .sort((a: DashboardOrder, b: DashboardOrder) => {
+      const priorityDiff = getOrderPriorityMeta(a).rank - getOrderPriorityMeta(b).rank;
+      if (priorityDiff !== 0) return priorityDiff;
+
+      const timeA = a.estimatedCompletionDate
+        ? new Date(a.estimatedCompletionDate).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      const timeB = b.estimatedCompletionDate
+        ? new Date(b.estimatedCompletionDate).getTime()
+        : Number.MAX_SAFE_INTEGER;
+
+      if (timeA !== timeB) return timeA - timeB;
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
 
   const totalActiveKg = roundWeight(
-    activeTransactions.reduce((acc: number, curr: ReturnType<typeof mapOrderToTransactionView>) => acc + (curr.kgWeight || 0), 0)
+    activeTransactions.reduce((acc: number, curr: DashboardOrder) => acc + (curr.kgWeight || 0), 0)
   );
   const totalActivePcs = activeTransactions.reduce(
-    (acc: number, curr: ReturnType<typeof mapOrderToTransactionView>) => acc + (curr.pcsCount || 0),
+    (acc: number, curr: DashboardOrder) => acc + (curr.pcsCount || 0),
     0
   );
   const totalActiveIncome = activeTransactions.reduce(
-    (acc: number, curr: ReturnType<typeof mapOrderToTransactionView>) => acc + curr.totalPrice,
+    (acc: number, curr: DashboardOrder) => acc + curr.totalPrice,
     0
   );
 
@@ -376,13 +432,14 @@ export default async function DashboardPage() {
               </div>
             ) : (
               <div className="space-y-4">
-                {activeTransactions.map((tx: ReturnType<typeof mapOrderToTransactionView>) => {
+                {activeTransactions.map((tx: DashboardOrder) => {
                   const display = getStatusDisplay(tx.status, tx.serviceType, tx.unit);
+                  const priority = getOrderPriorityMeta(tx);
                   const isKasbon = tx.paymentStatus === 'KASBON';
                   return (
                     <div
                       key={tx.id}
-                      className="bg-white rounded-2xl p-4 border-2 border-slate-200 shadow-xs space-y-3.5"
+                      className={`bg-white rounded-2xl p-4 border-2 shadow-xs space-y-3.5 ${priority.cardBorderClass}`}
                     >
                       {/* Header Kartu + Thumbnail Foto Keranjang */}
                       <div className="flex items-start gap-3.5">
@@ -410,11 +467,20 @@ export default async function DashboardPage() {
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-start justify-between gap-2">
-                            <Link href={`/scan/${tx.invoiceNumber}`} className="min-w-0 hover:underline">
-                              <h4 className="text-lg font-bold text-slate-900 truncate leading-snug">
-                                {tx.customer.name}
-                              </h4>
-                            </Link>
+                            <div className="min-w-0 flex items-center flex-wrap gap-1.5">
+                              <Link href={`/scan/${tx.invoiceNumber}`} className="min-w-0 hover:underline">
+                                <h4 className="text-lg font-bold text-slate-900 truncate leading-snug">
+                                  {tx.customer.name}
+                                </h4>
+                              </Link>
+                              {priority.badgeText && (
+                                <span
+                                  className={`inline-flex items-center px-2 py-0.5 text-[11px] font-extrabold tracking-wider uppercase rounded-md shrink-0 ${priority.badgeClass}`}
+                                >
+                                  {priority.badgeText}
+                                </span>
+                              )}
+                            </div>
                             <span
                               className={`inline-flex items-center px-2.5 py-1 text-xs font-bold rounded-full shrink-0 ${display.badgeClass}`}
                             >
@@ -428,6 +494,22 @@ export default async function DashboardPage() {
                           </p>
                           <p className="text-xs font-medium text-slate-600">
                             Masuk: {formatTime(tx.createdAt)} WIB
+                            {tx.estimatedCompletionDate && (
+                              <>
+                                {' '}&bull;{' '}
+                                <span
+                                  className={
+                                    priority.rank === 1
+                                      ? 'font-bold text-red-700'
+                                      : priority.rank === 2
+                                        ? 'font-bold text-orange-700'
+                                        : 'font-semibold text-slate-700'
+                                  }
+                                >
+                                  Target: {formatTime(new Date(tx.estimatedCompletionDate))} WIB
+                                </span>
+                              </>
+                            )}
                           </p>
                         </div>
                       </div>

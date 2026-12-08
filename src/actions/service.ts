@@ -2,6 +2,7 @@
 
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
+import { getServiceGroupSortRank } from '@/lib/orderMapper';
 
 export interface ServiceItemView {
   id: number;
@@ -85,17 +86,6 @@ const DEFAULT_SERVICES_SEED: Array<{
   },
 ];
 
-function getServiceSortRank(service: {
-  name: string;
-  unit: string;
-  is_core: boolean;
-}): number {
-  const unit = (service.unit || 'kg').toLowerCase();
-  if (service.is_core) return 1; // 1. Kiloan Reguler
-  if (unit === 'kg') return 2; // 2. Kilat / Express / Kiloan Tambahan
-  return 3; // 3. Satuan (Pcs)
-}
-
 function mapServiceRecord(s: {
   id: number;
   name: string;
@@ -150,7 +140,7 @@ export async function getAllServicesForAdmin(): Promise<ServiceItemView[]> {
 
   const mapped: ServiceItemView[] = rows.map(mapServiceRecord);
   mapped.sort((a, b) => {
-    const rankDiff = getServiceSortRank(a) - getServiceSortRank(b);
+    const rankDiff = getServiceGroupSortRank(a) - getServiceGroupSortRank(b);
     if (rankDiff !== 0) return rankDiff;
     return a.id - b.id;
   });
@@ -224,6 +214,7 @@ export async function updateServiceItem(
     name: string;
     price: number;
     estimatedDurationHours: number;
+    unit?: string;
   }
 ): Promise<{ success: true; service: ServiceItemView } | { success: false; error: string }> {
   const id = Number(serviceId);
@@ -263,6 +254,13 @@ export async function updateServiceItem(
     return { success: false, error: `Nama layanan "${name}" sudah digunakan layanan lain.` };
   }
 
+  const nextUnit =
+    !existing.is_core && input.unit
+      ? input.unit.toLowerCase() === 'pcs'
+        ? 'pcs'
+        : 'kg'
+      : undefined;
+
   try {
     const updated = await prisma.service.update({
       where: { id },
@@ -270,6 +268,7 @@ export async function updateServiceItem(
         name,
         price,
         estimatedDurationHours,
+        ...(nextUnit ? { unit: nextUnit } : {}),
         ...(existing.is_core ? { is_active: true } : {}),
       },
     });
@@ -282,6 +281,52 @@ export async function updateServiceItem(
   } catch (err) {
     console.error('Gagal memperbarui layanan:', err);
     return { success: false, error: 'Gagal menyimpan perubahan layanan.' };
+  }
+}
+
+export async function deleteServiceItem(
+  serviceId: number
+): Promise<{ success: true; deletedId: number } | { success: false; error: string }> {
+  const id = Number(serviceId);
+  if (!Number.isInteger(id) || id <= 0) {
+    return { success: false, error: 'ID layanan tidak valid.' };
+  }
+
+  const existing = await prisma.service.findUnique({ where: { id } });
+  if (!existing) {
+    return { success: false, error: 'Layanan tidak ditemukan.' };
+  }
+
+  if (existing.is_core) {
+    return {
+      success: false,
+      error: 'Layanan Kiloan Reguler wajib aktif dan tidak dapat dihapus.',
+    };
+  }
+
+  const usageCount = await prisma.orderItem.count({
+    where: { serviceId: id },
+  });
+
+  if (usageCount > 0) {
+    return {
+      success: false,
+      error:
+        'Layanan sudah memiliki riwayat transaksi dan tidak dapat dihapus. Gunakan sakelar nonaktif untuk menyembunyikannya.',
+    };
+  }
+
+  try {
+    await prisma.service.delete({ where: { id } });
+
+    revalidatePath('/settings/services');
+    revalidatePath('/transactions/new');
+    revalidatePath('/dashboard');
+
+    return { success: true, deletedId: id };
+  } catch (err) {
+    console.error('Gagal menghapus layanan:', err);
+    return { success: false, error: 'Gagal menghapus layanan dari database.' };
   }
 }
 

@@ -8,6 +8,7 @@ import { generateReceiptMessage, generatePickupMessage } from '@/lib/whatsappTem
 import {
   LaundryStatus,
   calculateSafeSubtotal,
+  getServiceGroupSortRank,
   mapOrderToTransactionView,
   roundWeight,
   toDbOrderStatus,
@@ -373,13 +374,16 @@ export async function getServices() {
     is_core: s.is_core ?? false,
   }));
 
-  // Urutan: 1. Kiloan Reguler (is_core) -> 2. Kilat / Express (kg non-core) -> 3. Satuan (pcs)
-  mapped.sort((a: { unit: string; is_core: boolean; id: number }, b: { unit: string; is_core: boolean; id: number }) => {
-    const rank = (item: { unit: string; is_core: boolean }) =>
-      item.is_core ? 1 : item.unit === 'kg' ? 2 : 3;
-    const diff = rank(a) - rank(b);
-    return diff !== 0 ? diff : a.id - b.id;
-  });
+  // Urutan: 1. Kiloan Reguler -> 2. One Day Service -> 3. Express -> 4. Satuan (Pcs)
+  mapped.sort(
+    (
+      a: { name: string; unit: string; estimatedDurationHours: number; is_core: boolean; id: number },
+      b: { name: string; unit: string; estimatedDurationHours: number; is_core: boolean; id: number }
+    ) => {
+      const diff = getServiceGroupSortRank(a) - getServiceGroupSortRank(b);
+      return diff !== 0 ? diff : a.id - b.id;
+    }
+  );
 
   return mapped;
 }

@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Plus,
   Pencil,
+  Trash2,
   Lock,
   Clock,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
   Sparkles,
   Layers,
   Zap,
+  Flame,
   Package,
 } from 'lucide-react';
 import HeaderBrand from '@/components/HeaderBrand';
@@ -25,39 +27,52 @@ import {
   createServiceItem,
   updateServiceItem,
   toggleServiceActive,
+  deleteServiceItem,
 } from '@/actions/service';
-import { formatUnitLabel } from '@/lib/orderMapper';
+import {
+  classifyServiceGroup,
+  formatUnitLabel,
+  getServiceGroupSortRank,
+} from '@/lib/orderMapper';
 
 interface Props {
   initialServices: ServiceItemView[];
 }
 
 function getCategoryMeta(service: ServiceItemView) {
-  if (service.is_core) {
-    return {
-      key: 'reguler' as const,
-      label: 'Reguler',
-      badgeClass: 'bg-blue-50 text-blue-800 border-blue-200',
-    };
+  const group = classifyServiceGroup(service);
+  switch (group) {
+    case 'reguler':
+      return {
+        key: group,
+        label: 'Reguler',
+        badgeClass: 'bg-blue-50 text-blue-800 border-blue-200',
+      };
+    case 'one_day':
+      return {
+        key: group,
+        label: 'One Day',
+        badgeClass: 'bg-orange-50 text-orange-900 border-orange-300',
+      };
+    case 'express':
+      return {
+        key: group,
+        label: 'Express',
+        badgeClass: 'bg-red-50 text-red-800 border-red-300',
+      };
+    case 'satuan':
+    default:
+      return {
+        key: 'satuan' as const,
+        label: 'Satuan',
+        badgeClass: 'bg-purple-50 text-purple-800 border-purple-200',
+      };
   }
-  if (service.unit === 'kg') {
-    return {
-      key: 'kilat' as const,
-      label: 'Kilat / One Day',
-      badgeClass: 'bg-amber-50 text-amber-900 border-amber-300',
-    };
-  }
-  return {
-    key: 'satuan' as const,
-    label: 'Satuan',
-    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  };
 }
 
 function sortServices(list: ServiceItemView[]): ServiceItemView[] {
-  const rank = (s: ServiceItemView) => (s.is_core ? 1 : s.unit === 'kg' ? 2 : 3);
   return [...list].sort((a, b) => {
-    const diff = rank(a) - rank(b);
+    const diff = getServiceGroupSortRank(a) - getServiceGroupSortRank(b);
     return diff !== 0 ? diff : a.id - b.id;
   });
 }
@@ -88,22 +103,29 @@ export default function ServiceManagerClient({ initialServices }: Props) {
   const [newHours, setNewHours] = useState('24');
   const [addError, setAddError] = useState('');
 
-  // Modal Edit Layanan
+  // Modal Edit Layanan (termasuk ubah satuan untuk non-core)
   const [editTarget, setEditTarget] = useState<ServiceItemView | null>(null);
   const [editName, setEditName] = useState('');
+  const [editUnit, setEditUnit] = useState<'kg' | 'pcs'>('kg');
   const [editPrice, setEditPrice] = useState('');
   const [editHours, setEditHours] = useState('');
   const [editError, setEditError] = useState('');
 
+  // Modal Konfirmasi Hapus Layanan Non-Core
+  const [deleteTarget, setDeleteTarget] = useState<ServiceItemView | null>(null);
+
   const activeCount = services.filter((s) => s.is_active).length;
 
-  const regulerServices = services.filter((s) => s.is_core);
-  const kilatServices = services.filter((s) => !s.is_core && s.unit === 'kg');
-  const satuanServices = services.filter((s) => !s.is_core && s.unit !== 'kg');
+  // 4 Kelompok Layanan Terpisah & Urut
+  const regulerServices = services.filter((s) => classifyServiceGroup(s) === 'reguler');
+  const oneDayServices = services.filter((s) => classifyServiceGroup(s) === 'one_day');
+  const expressServices = services.filter((s) => classifyServiceGroup(s) === 'express');
+  const satuanServices = services.filter((s) => classifyServiceGroup(s) === 'satuan');
 
   const openEditModal = (svc: ServiceItemView) => {
     setEditTarget(svc);
     setEditName(svc.name);
+    setEditUnit(svc.unit === 'pcs' ? 'pcs' : 'kg');
     setEditPrice(String(svc.price));
     setEditHours(String(svc.estimatedDurationHours));
     setEditError('');
@@ -217,6 +239,7 @@ export default function ServiceManagerClient({ initialServices }: Props) {
           name: editName.trim(),
           price: parsedPrice,
           estimatedDurationHours: parsedHours,
+          ...(editTarget.is_core ? {} : { unit: editUnit }),
         });
         if (!res.success) {
           setEditError(res.error);
@@ -227,12 +250,38 @@ export default function ServiceManagerClient({ initialServices }: Props) {
           setEditTarget(null);
           setFeedback({
             type: 'success',
-            text: `Tarif & durasi "${res.service.name}" berhasil diperbarui.`,
+            text: `Perubahan layanan "${res.service.name}" berhasil disimpan.`,
           });
           router.refresh();
         }
       } catch {
         setEditError('Terjadi kesalahan saat menyimpan perubahan.');
+      }
+    });
+  };
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setFeedback(null);
+
+    startTransition(async () => {
+      try {
+        const res = await deleteServiceItem(target.id);
+        setDeleteTarget(null);
+        if (!res.success) {
+          setFeedback({ type: 'error', text: res.error });
+        } else {
+          setServices((prev) => prev.filter((item) => item.id !== target.id));
+          setFeedback({
+            type: 'success',
+            text: `Layanan "${target.name}" berhasil dihapus permanen.`,
+          });
+          router.refresh();
+        }
+      } catch {
+        setDeleteTarget(null);
+        setFeedback({ type: 'error', text: 'Terjadi kesalahan saat menghapus layanan.' });
       }
     });
   };
@@ -328,15 +377,30 @@ export default function ServiceManagerClient({ initialServices }: Props) {
           </div>
         </div>
 
-        {/* Tombol Edit */}
-        <button
-          type="button"
-          onClick={() => openEditModal(svc)}
-          className="min-h-12 w-full rounded-xl border-2 border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-bold text-base py-2.5 px-4 flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
-        >
-          <Pencil className="w-4 h-4 text-blue-600" />
-          <span>Edit Nama, Tarif &amp; Durasi</span>
-        </button>
+        {/* Tombol Edit & Hapus (Hapus khusus layanan non-core) */}
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => openEditModal(svc)}
+            className="min-h-12 flex-1 rounded-xl border-2 border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-bold text-base py-2.5 px-4 flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+          >
+            <Pencil className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>{svc.is_core ? 'Edit Nama, Tarif & Durasi' : 'Edit'}</span>
+          </button>
+
+          {!svc.is_core && (
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => setDeleteTarget(svc)}
+              className="min-h-12 px-4 rounded-xl border-2 border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-base py-2.5 flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] disabled:opacity-50 shrink-0"
+              aria-label={`Hapus layanan ${svc.name}`}
+            >
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span>Hapus</span>
+            </button>
+          )}
+        </div>
       </div>
     );
   };
@@ -404,7 +468,7 @@ export default function ServiceManagerClient({ initialServices }: Props) {
         {/* Notifikasi Feedback */}
         {feedback && (
           <div
-            className={`rounded-2xl px-4 py-3.5 text-sm font-semibold border flex items-start gap-2.5 ${
+            className={`rounded-2xl px-4 py-3.5 text-sm font-semibold border flex items-start gap-2.5 leading-relaxed ${
               feedback.type === 'success'
                 ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
                 : 'bg-red-50 border-red-300 text-red-800'
@@ -419,7 +483,7 @@ export default function ServiceManagerClient({ initialServices }: Props) {
           </div>
         )}
 
-        {/* Grup 1: Kiloan Reguler (Wajib Aktif) */}
+        {/* Grup 1: Kiloan Reguler (Kg) */}
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <Layers className="w-5 h-5 text-blue-600" />
@@ -428,32 +492,49 @@ export default function ServiceManagerClient({ initialServices }: Props) {
             </h2>
           </div>
           <p className="text-sm text-slate-600 -mt-1">
-            Layanan utama yang selalu aktif. Anda tetap bisa mengubah harga dan durasinya kapan saja.
+            Layanan utama yang selalu aktif. Anda tetap dapat mengubah harga dan durasinya kapan saja.
           </p>
           <div className="space-y-3">{regulerServices.map(renderServiceCard)}</div>
         </section>
 
-        {/* Grup 2: Kilat / One Day Service */}
+        {/* Grup 2: One Day Service (Kg) */}
         <section className="space-y-3 pt-1">
           <div className="flex items-center gap-2">
-            <Zap className="w-5 h-5 text-amber-600" />
+            <Zap className="w-5 h-5 text-orange-600" />
             <h2 className="text-lg font-bold text-slate-900">
-              Kilat / One Day ({kilatServices.length})
+              One Day Service ({oneDayServices.length})
             </h2>
           </div>
-          {kilatServices.length === 0 ? (
+          {oneDayServices.length === 0 ? (
             <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-2xl p-4">
-              Belum ada layanan Kilat/Express. Tekan &quot;Tambah Layanan Baru&quot; untuk menambahkan.
+              Belum ada layanan One Day Service (durasi ~24 jam).
             </p>
           ) : (
-            <div className="space-y-3">{kilatServices.map(renderServiceCard)}</div>
+            <div className="space-y-3">{oneDayServices.map(renderServiceCard)}</div>
           )}
         </section>
 
-        {/* Grup 3: Layanan Satuan (Pcs) */}
+        {/* Grup 3: Express (Kg) */}
         <section className="space-y-3 pt-1">
           <div className="flex items-center gap-2">
-            <Package className="w-5 h-5 text-indigo-600" />
+            <Flame className="w-5 h-5 text-red-600" />
+            <h2 className="text-lg font-bold text-slate-900">
+              Express ({expressServices.length})
+            </h2>
+          </div>
+          {expressServices.length === 0 ? (
+            <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              Belum ada layanan Express (durasi &lt; 24 jam, misal Express 6 Jam). Tekan &quot;Tambah Layanan Baru&quot; untuk menambahkan.
+            </p>
+          ) : (
+            <div className="space-y-3">{expressServices.map(renderServiceCard)}</div>
+          )}
+        </section>
+
+        {/* Grup 4: Layanan Satuan (Pcs) */}
+        <section className="space-y-3 pt-1">
+          <div className="flex items-center gap-2">
+            <Package className="w-5 h-5 text-purple-600" />
             <h2 className="text-lg font-bold text-slate-900">
               Layanan Satuan / Pcs ({satuanServices.length})
             </h2>
@@ -509,7 +590,7 @@ export default function ServiceManagerClient({ initialServices }: Props) {
                     setNewName(e.target.value);
                     setAddError('');
                   }}
-                  placeholder="Contoh: Cuci Karpet, Cuci Sprei, Express 6 Jam"
+                  placeholder="Contoh: Express 6 Jam, Cuci Karpet, Cuci Sprei"
                   className="w-full min-h-12 rounded-xl border border-slate-300 bg-white py-3 px-4 text-base text-slate-900 placeholder:text-slate-500 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 />
               </div>
@@ -683,9 +764,40 @@ export default function ServiceManagerClient({ initialServices }: Props) {
                 />
               </div>
 
+              {/* Pilihan Ubah Satuan (khusus layanan non-core) */}
+              {!editTarget.is_core && (
+                <div className="space-y-2">
+                  <label className="text-base font-bold text-slate-900">Satuan Layanan</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setEditUnit('kg')}
+                      className={`min-h-12 rounded-xl border-2 px-3 py-3 text-base font-bold transition-colors ${
+                        editUnit === 'kg'
+                          ? 'border-blue-600 bg-blue-50 text-blue-800'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      Kiloan (Kg)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditUnit('pcs')}
+                      className={`min-h-12 rounded-xl border-2 px-3 py-3 text-base font-bold transition-colors ${
+                        editUnit === 'pcs'
+                          ? 'border-blue-600 bg-blue-50 text-blue-800'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      Satuan (Pcs)
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label className="text-base font-bold text-slate-900">
-                  Tarif per {formatUnitLabel(editTarget.unit)} (Rp)
+                  Tarif per {formatUnitLabel(editTarget.is_core ? editTarget.unit : editUnit)} (Rp)
                 </label>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base font-bold text-slate-600">
@@ -775,6 +887,70 @@ export default function ServiceManagerClient({ initialServices }: Props) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Layanan Non-Core */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !isPending && setDeleteTarget(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-service-title"
+        >
+          <div
+            className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 id="delete-service-title" className="text-lg font-bold text-slate-900">
+                  Hapus Layanan?
+                </h3>
+                <p className="text-sm text-slate-600">
+                  Layanan yang belum pernah dipakai transaksi akan dihapus permanen.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-1 text-sm">
+              <p className="font-bold text-slate-900 text-base">{deleteTarget.name}</p>
+              <p className="text-slate-700 font-medium">
+                Rp {new Intl.NumberFormat('id-ID').format(deleteTarget.price)} /{' '}
+                {formatUnitLabel(deleteTarget.unit)} · {formatDuration(deleteTarget.estimatedDurationHours)}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => setDeleteTarget(null)}
+                className="min-h-12 rounded-2xl border-2 border-slate-300 bg-white text-slate-800 font-bold text-base hover:bg-slate-50 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handleConfirmDelete}
+                className="min-h-12 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold text-base flex items-center justify-center gap-1.5 disabled:opacity-60"
+              >
+                {isPending ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span>Menghapus...</span>
+                  </>
+                ) : (
+                  <span>Ya, Hapus</span>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

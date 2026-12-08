@@ -31,6 +31,7 @@ import FooterBrand from '@/components/FooterBrand';
 import { compressBasketImage, fileToDataUrl, formatFileSize } from '@/lib/imageCompression';
 import {
   calculateSafeSubtotal,
+  classifyServiceGroup,
   formatQuantityWithUnit,
   formatUnitLabel,
 } from '@/lib/orderMapper';
@@ -205,15 +206,13 @@ export default function NewTransactionPage() {
   const parsedQty = Number(quantity) || 0;
   const total = calculateSafeSubtotal(parsedQty, unitPrice);
 
-  // Ambil hanya layanan aktif & kelompokkan berurutan: Reguler -> Kilat/Express -> Satuan
+  // Ambil hanya layanan aktif & kelompokkan ke 4 grup berurutan:
+  // 1. Kiloan Reguler -> 2. One Day Service -> 3. Express -> 4. Layanan Satuan
   const activeServices = services.filter((s) => s.is_active !== false);
-  const regularKgServices = activeServices.filter((s) => Boolean(s.is_core));
-  const expressKgServices = activeServices.filter(
-    (s) => !s.is_core && s.unit.toLowerCase() === 'kg'
-  );
-  const pieceServices = activeServices.filter(
-    (s) => !s.is_core && s.unit.toLowerCase() !== 'kg'
-  );
+  const regularKgServices = activeServices.filter((s) => classifyServiceGroup(s) === 'reguler');
+  const oneDayKgServices = activeServices.filter((s) => classifyServiceGroup(s) === 'one_day');
+  const expressKgServices = activeServices.filter((s) => classifyServiceGroup(s) === 'express');
+  const pieceServices = activeServices.filter((s) => classifyServiceGroup(s) === 'satuan');
 
   const isRegisteredCustomer = selectedCustomerId !== 'new';
   const filteredCustomers = customers
@@ -630,8 +629,17 @@ export default function NewTransactionPage() {
                       ))}
                     </optgroup>
                   )}
+                  {oneDayKgServices.length > 0 && (
+                    <optgroup label="One Day Service (Kg)">
+                      {oneDayKgServices.map((s) => (
+                        <option key={s.id} value={String(s.id)}>
+                          {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                   {expressKgServices.length > 0 && (
-                    <optgroup label="Kilat / One Day Service (Kg)">
+                    <optgroup label="Express (Kg)">
                       {expressKgServices.map((s) => (
                         <option key={s.id} value={String(s.id)}>
                           {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
