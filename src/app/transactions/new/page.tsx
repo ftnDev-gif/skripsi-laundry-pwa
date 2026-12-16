@@ -53,16 +53,6 @@ type ServiceOption = {
   is_core?: boolean;
 };
 
-const FALLBACK_SERVICES: ServiceOption[] = [
-  { id: 'cuci_setrika', name: 'Cuci & Setrika (Komplit)', unit: 'kg', price: 6000, estimatedDurationHours: 48, is_core: true, is_active: true },
-  { id: 'cuci_lipat', name: 'Cuci Lipat (Cuci Saja)', unit: 'kg', price: 4000, estimatedDurationHours: 48, is_core: true, is_active: true },
-  { id: 'setrika_saja', name: 'Setrika Saja', unit: 'kg', price: 3000, estimatedDurationHours: 24, is_core: true, is_active: true },
-  { id: 'kilat_one_day', name: 'Cuci & Setrika Kilat (One Day)', unit: 'kg', price: 10000, estimatedDurationHours: 24, is_core: false, is_active: true },
-  { id: 'cuci_selimut', name: 'Cuci Selimut', unit: 'pcs', price: 15000, estimatedDurationHours: 48, is_core: false, is_active: true },
-  { id: 'cuci_bed_cover', name: 'Cuci Bed Cover', unit: 'pcs', price: 25000, estimatedDurationHours: 72, is_core: false, is_active: true },
-  { id: 'cuci_boneka', name: 'Cuci Boneka', unit: 'pcs', price: 15000, estimatedDurationHours: 48, is_core: false, is_active: true },
-];
-
 function matchesCustomerQuery(customer: Customer, query: string): boolean {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) return true;
@@ -140,9 +130,10 @@ function toSafeErrorString(input: unknown, fallback = 'Gagal menyimpan transaksi
 }
 
 export default function NewTransactionPage() {
-  // Layanan dari database
-  const [services, setServices] = useState<ServiceOption[]>(FALLBACK_SERVICES);
-  const [serviceId, setServiceId] = useState<string>(String(FALLBACK_SERVICES[0].id));
+  // Layanan langsung dari database (tanpa fallback hardcoded agar tidak berkedip)
+  const [services, setServices] = useState<ServiceOption[]>([]);
+  const [serviceId, setServiceId] = useState<string>('');
+  const [isLoadingServices, setIsLoadingServices] = useState<boolean>(true);
   const [quantity, setQuantity] = useState<string>('');
   const [paymentStatus, setPaymentStatus] = useState('lunas');
   const [physicalNotes, setPhysicalNotes] = useState('');
@@ -185,7 +176,10 @@ export default function NewTransactionPage() {
           setServiceId(String(dbServices[0].id));
         }
       })
-      .catch(console.error);
+      .catch(console.error)
+      .finally(() => {
+        setIsLoadingServices(false);
+      });
   }, []);
 
   // Tutup dropdown autocomplete jika klik di luar area input
@@ -617,49 +611,63 @@ export default function NewTransactionPage() {
               <div className="relative">
                 <select
                   value={serviceId}
+                  disabled={isLoadingServices || activeServices.length === 0}
                   onChange={(e) => handleServiceChange(e.target.value)}
-                  className="appearance-none w-full min-h-12 rounded-xl border border-slate-300 bg-white py-3.5 pl-4 pr-11 text-base font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors"
+                  className="appearance-none w-full min-h-12 rounded-xl border border-slate-300 bg-white py-3.5 pl-4 pr-11 text-base font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 transition-colors disabled:bg-slate-50 disabled:text-slate-500"
                 >
-                  {regularKgServices.length > 0 && (
-                    <optgroup label="Kiloan Reguler (Kg)">
-                      {regularKgServices.map((s) => (
-                        <option key={s.id} value={String(s.id)}>
-                          {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {oneDayKgServices.length > 0 && (
-                    <optgroup label="One Day Service (Kg)">
-                      {oneDayKgServices.map((s) => (
-                        <option key={s.id} value={String(s.id)}>
-                          {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {expressKgServices.length > 0 && (
-                    <optgroup label="Express (Kg)">
-                      {expressKgServices.map((s) => (
-                        <option key={s.id} value={String(s.id)}>
-                          {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {pieceServices.length > 0 && (
-                    <optgroup label="Layanan Satuan (Pcs)">
-                      {pieceServices.map((s) => (
-                        <option key={s.id} value={String(s.id)}>
-                          {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Pcs
-                        </option>
-                      ))}
-                    </optgroup>
+                  {isLoadingServices ? (
+                    <option value="">Memuat daftar layanan...</option>
+                  ) : activeServices.length === 0 ? (
+                    <option value="">Belum ada layanan aktif</option>
+                  ) : (
+                    <>
+                      {regularKgServices.length > 0 && (
+                        <optgroup label="Kiloan Reguler (Kg)">
+                          {regularKgServices.map((s) => (
+                            <option key={s.id} value={String(s.id)}>
+                              {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {oneDayKgServices.length > 0 && (
+                        <optgroup label="One Day Service (Kg)">
+                          {oneDayKgServices.map((s) => (
+                            <option key={s.id} value={String(s.id)}>
+                              {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {expressKgServices.length > 0 && (
+                        <optgroup label="Express (Kg)">
+                          {expressKgServices.map((s) => (
+                            <option key={s.id} value={String(s.id)}>
+                              {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Kg
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {pieceServices.length > 0 && (
+                        <optgroup label="Layanan Satuan (Pcs)">
+                          {pieceServices.map((s) => (
+                            <option key={s.id} value={String(s.id)}>
+                              {s.name} — Rp {new Intl.NumberFormat('id-ID').format(s.price)}/Pcs
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </>
                   )}
                 </select>
                 <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-600 pointer-events-none" />
               </div>
-              {selectedService && (
+              {isLoadingServices ? (
+                <div className="flex items-center text-sm text-slate-600 px-1 gap-1.5 font-medium">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
+                  <span>Memuat estimasi...</span>
+                </div>
+              ) : selectedService ? (
                 <div className="flex items-center justify-between text-sm text-slate-700 px-1 gap-2">
                   <span className="inline-flex items-center gap-1.5 font-medium">
                     <Clock className="w-4 h-4 text-blue-600 shrink-0" />
@@ -669,7 +677,7 @@ export default function NewTransactionPage() {
                     {formatUnitLabel(selectedService.unit)}
                   </span>
                 </div>
-              )}
+              ) : null}
             </div>
 
             {/* Input Kuantitas Dinamis: Berat (Kg) atau Jumlah (Pcs) */}
@@ -1014,7 +1022,7 @@ export default function NewTransactionPage() {
             <div className="pt-1">
               <button
                 type="submit"
-                disabled={isPending || isCompressingPhoto}
+                disabled={isPending || isCompressingPhoto || isLoadingServices || !selectedService}
                 className="min-h-14 flex w-full items-center justify-center space-x-2 rounded-2xl bg-blue-600 py-4 px-5 text-lg font-bold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
               >
                 {isPending ? (
