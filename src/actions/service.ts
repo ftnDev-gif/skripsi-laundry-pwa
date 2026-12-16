@@ -14,12 +14,6 @@ export interface ServiceItemView {
   is_core: boolean;
 }
 
-const CORE_SERVICE_NAMES = new Set([
-  'cuci & setrika (komplit)',
-  'cuci lipat (cuci saja)',
-  'setrika saja',
-]);
-
 const DEFAULT_SERVICES_SEED: Array<{
   name: string;
   unit: 'kg' | 'pcs';
@@ -107,28 +101,16 @@ function mapServiceRecord(s: {
 }
 
 export async function ensureBaseServicesReady() {
-  const existing = await prisma.service.findMany({
-    select: { id: true, name: true, is_core: true, is_active: true },
+  // Auto-seed HANYA berjalan jika tabel services benar-benar kosong (count === 0)
+  // agar layanan yang sudah diedit namanya atau dihapus oleh kasir tidak pernah dibuat ulang.
+  const totalServices = await prisma.service.count();
+  if (totalServices > 0) {
+    return;
+  }
+
+  await prisma.service.createMany({
+    data: DEFAULT_SERVICES_SEED,
   });
-
-  const byName = new Map<string, { id: number; name: string; is_core: boolean; is_active: boolean }>();
-  for (const row of existing) {
-    byName.set(row.name.toLowerCase(), row);
-  }
-
-  for (const preset of DEFAULT_SERVICES_SEED) {
-    const found = byName.get(preset.name.toLowerCase());
-    if (!found) {
-      await prisma.service.create({
-        data: preset,
-      });
-    } else if (CORE_SERVICE_NAMES.has(preset.name.toLowerCase()) && (!found.is_core || !found.is_active)) {
-      await prisma.service.update({
-        where: { id: found.id },
-        data: { is_core: true, is_active: true },
-      });
-    }
-  }
 }
 
 export async function getAllServicesForAdmin(): Promise<ServiceItemView[]> {
