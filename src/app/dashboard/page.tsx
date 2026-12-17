@@ -302,15 +302,15 @@ export default async function DashboardPage() {
             </Link>
 
             {/* Secondary Actions */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <Link
                 href="/scan"
-                className="min-h-16 flex items-center gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-300 text-slate-900 shadow-xs active:scale-[0.98] transition-all hover:bg-slate-100"
+                className="min-h-16 flex items-center gap-2 px-2.5 py-3 bg-slate-50 rounded-2xl border border-slate-300 text-slate-900 shadow-xs active:scale-[0.98] transition-all hover:bg-slate-100 overflow-hidden"
               >
-                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-200">
-                  <QrCode className="h-5 w-5 text-slate-800" />
+                <div className="h-9 w-9 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-200">
+                  <QrCode className="h-4 w-4 text-slate-800" />
                 </div>
-                <span className="text-sm font-bold leading-tight">
+                <span className="min-w-0 flex-1 text-xs sm:text-[13px] font-bold leading-tight">
                   Scan QR
                   <br />
                   Keranjang
@@ -319,12 +319,12 @@ export default async function DashboardPage() {
 
               <Link
                 href="/customers"
-                className="min-h-16 flex items-center gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-300 text-slate-900 shadow-xs active:scale-[0.98] transition-all hover:bg-slate-100"
+                className="min-h-16 flex items-center gap-2 px-2.5 py-3 bg-slate-50 rounded-2xl border border-slate-300 text-slate-900 shadow-xs active:scale-[0.98] transition-all hover:bg-slate-100 overflow-hidden"
               >
-                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-200">
-                  <Users className="h-5 w-5 text-blue-700" />
+                <div className="h-9 w-9 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-200">
+                  <Users className="h-4 w-4 text-blue-700" />
                 </div>
-                <span className="text-sm font-bold leading-tight">
+                <span className="min-w-0 flex-1 text-xs sm:text-[13px] font-bold leading-tight">
                   Data
                   <br />
                   Pelanggan
@@ -333,12 +333,12 @@ export default async function DashboardPage() {
 
               <Link
                 href="/qr-meja"
-                className="min-h-16 flex items-center gap-3 p-3.5 bg-blue-50 rounded-2xl border border-blue-300 text-blue-900 shadow-xs active:scale-[0.98] transition-all hover:bg-blue-100/70"
+                className="min-h-16 flex items-center gap-2 px-2.5 py-3 bg-blue-50 rounded-2xl border border-blue-300 text-blue-900 shadow-xs active:scale-[0.98] transition-all hover:bg-blue-100/70 overflow-hidden"
               >
-                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-blue-200">
-                  <MonitorSmartphone className="h-5 w-5 text-blue-700" />
+                <div className="h-9 w-9 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-blue-200">
+                  <MonitorSmartphone className="h-4 w-4 text-blue-700" />
                 </div>
-                <span className="text-sm font-bold leading-tight">
+                <span className="min-w-0 flex-1 text-xs sm:text-[13px] font-bold leading-tight">
                   QR Meja
                   <br />
                   Pelanggan
@@ -347,12 +347,12 @@ export default async function DashboardPage() {
 
               <Link
                 href="/reports"
-                className="min-h-16 flex items-center gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-300 text-slate-900 shadow-xs active:scale-[0.98] transition-all hover:bg-slate-100"
+                className="min-h-16 flex items-center gap-2 px-2.5 py-3 bg-slate-50 rounded-2xl border border-slate-300 text-slate-900 shadow-xs active:scale-[0.98] transition-all hover:bg-slate-100 overflow-hidden"
               >
-                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-200">
-                  <FileText className="h-5 w-5 text-slate-800" />
+                <div className="h-9 w-9 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-200">
+                  <FileText className="h-4 w-4 text-slate-800" />
                 </div>
-                <span className="text-sm font-bold leading-tight">
+                <span className="min-w-0 flex-1 text-xs sm:text-[13px] font-bold leading-tight">
                   Laporan &amp;
                   <br />
                   Kasbon
@@ -363,18 +363,18 @@ export default async function DashboardPage() {
             {/* Menu Pengaturan Layanan & Tarif */}
             <Link
               href="/settings/services"
-              className="min-h-14 w-full flex items-center justify-between gap-3 px-4 py-3.5 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-300 text-slate-900 shadow-xs active:scale-[0.99] transition-all"
+              className="min-h-14 w-full flex items-center justify-between gap-3 px-3.5 py-3.5 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-300 text-slate-900 shadow-xs active:scale-[0.99] transition-all"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-200">
+                <div className="h-9 w-9 bg-white rounded-xl flex items-center justify-center shrink-0 shadow-xs border border-slate-200">
                   <Settings className="h-5 w-5 text-blue-700" />
                 </div>
                 <div className="min-w-0">
                   <span className="block text-base font-bold leading-tight text-slate-900">
                     Kelola Layanan
                   </span>
-                  <span className="block text-xs font-medium text-slate-600 mt-0.5 truncate">
-                    Atur harga, durasi &amp; aktifkan layanan
+                  <span className="block text-xs font-medium text-slate-600 mt-0.5">
+                    Atur tarif &amp; durasi
                   </span>
                 </div>
               </div>
